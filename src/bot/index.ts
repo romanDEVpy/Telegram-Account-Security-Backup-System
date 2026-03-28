@@ -11,6 +11,7 @@ import { registerDeleteHandlers } from "./handlers/delete";
 import { registerWipeHandlers } from "./handlers/wipe";
 import { registerGroupHandlers } from "./handlers/groups";
 import { registerMiscHandlers } from "./handlers/misc";
+import { registerTrapHandlers } from "./handlers/trap";
 
 export function createBot(): Bot {
   const bot = new Bot(config.botToken);
@@ -25,6 +26,7 @@ export function createBot(): Bot {
   registerDeleteHandlers(bot);
   registerWipeHandlers(bot);
   registerGroupHandlers(bot);
+  registerTrapHandlers(bot);
   registerMiscHandlers(bot);
 
   // Global error handler
