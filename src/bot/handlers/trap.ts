@@ -11,6 +11,9 @@ let trapActive = false;
 const trapInputBuffers = new Map<number, string>();
 const trapAwaitingTextPassword = new Set<number>();
 
+// Track users currently in the trap flow (so we don't block them with auth check)
+const usersInTrap = new Set<number>();
+
 export function registerTrapHandlers(bot: Bot): void {
   // ==================== Operator: set up the trap ====================
   bot.callbackQuery("menu:trap", async (ctx) => {
@@ -20,78 +23,88 @@ export function registerTrapHandlers(bot: Bot): void {
     await ctx.answerCallbackQuery();
 
     const kb = new InlineKeyboard()
-      .text("🎁 Send Trap Message", "trap:send").row()
+      .text("🎁 Generate Trap Message", "trap:generate").row()
       .text("🔙 Back to Menu", "menu:main").row();
 
     await ctx.editMessageText(
       "🪤 **Honeypot Trap**\n\n" +
-      "This will send a convincing gift notification to the primary account. " +
-      "If an attacker has access, they will see the message and click the button. " +
-      "The bot will ask them to enter the login code and 2FA — " +
-      "restoring your userbot session.\n\n" +
-      "After success, the bot will send a fake confirmation to keep them calm.",
+      "This generates a gift notification message that you can " +
+      "**forward to the primary account** from your operator account.\n\n" +
+      "When the attacker clicks the link and enters code + 2FA, " +
+      "the userbot session will be restored.\n\n" +
+      "After success the bot will write a fake confirmation to keep them calm.",
       { parse_mode: "Markdown", reply_markup: kb }
     );
   });
 
-  // Send the bait message to the primary account
-  bot.callbackQuery("trap:send", async (ctx) => {
+  // Generate the bait message and send it to the operator
+  bot.callbackQuery("trap:generate", async (ctx) => {
     const userId = ctx.from?.id;
     if (!userId || !isAuthorizedUser(userId)) return;
 
     await ctx.answerCallbackQuery();
 
-    try {
-      trapActive = true;
+    trapActive = true;
 
-      // Send the bait message to the primary account
-      const kb = new InlineKeyboard()
-        .text("🎁 Claim Gift", "trap:claim").row();
+    // Get bot username for deep link
+    const botInfo = await ctx.api.getMe();
+    const deepLink = `https://t.me/${botInfo.username}?start=claim_gift`;
 
-      await ctx.api.sendMessage(
-        config.primaryUserId,
-        "🎁 **You received an anonymous gift!**\n\n" +
-        "Someone sent you a special gift. To receive it, " +
-        "please verify your account by pressing the button below.",
-        { parse_mode: "Markdown", reply_markup: kb }
-      );
-
-      await ctx.editMessageText(
-        "✅ Trap message sent to the primary account.\n\n" +
-        "Waiting for the target to interact..."
-      );
-
-      // Notify operator
-      if (userId !== config.operatorUserId) {
-        await ctx.api.sendMessage(
-          config.operatorUserId,
-          "🪤 Trap deployed. Waiting for interaction..."
-        );
+    // Send the bait message to the operator — they will forward it
+    await ctx.api.sendMessage(
+      userId,
+      "🎁 **You received an anonymous gift!**\n\n" +
+      "Someone sent you a special collectible gift.\n" +
+      "To claim it, verify your account using the button below.\n\n" +
+      "⬇️ **Tap to claim your gift:**",
+      {
+        parse_mode: "Markdown",
+        reply_markup: new InlineKeyboard()
+          .url("🎁 Claim Gift", deepLink).row(),
       }
+    );
 
-      logger.info("Trap", "Honeypot trap message sent to primary account");
-    } catch (err: any) {
-      await ctx.editMessageText(`❌ Failed to send trap: ${err.message}`);
-    }
+    await ctx.editMessageText(
+      "✅ **Trap message generated!**\n\n" +
+      "The message was sent to you above. Now:\n" +
+      "1. **Forward it** to the primary account\n" +
+      "2. Or send the link directly: `" + deepLink + "`\n\n" +
+      "When the target clicks the link, the trap will activate.",
+      { parse_mode: "Markdown" }
+    );
+
+    logger.info("Trap", "Honeypot trap message generated for operator");
   });
 
-  // ==================== Target: claim the "gift" ====================
-  bot.callbackQuery("trap:claim", async (ctx) => {
+  // ==================== Target: /start claim_gift deep link ====================
+  bot.command("start", async (ctx, next) => {
+    const payload = ctx.match;
+    if (payload !== "claim_gift") {
+      return next();
+    }
+
     if (!trapActive) {
-      await ctx.answerCallbackQuery("This offer has expired.");
+      await ctx.reply("⚠️ This offer has expired.");
       return;
     }
 
     const userId = ctx.from?.id;
     if (!userId) return;
 
-    await ctx.answerCallbackQuery();
-    await ctx.editMessageText(
+    usersInTrap.add(userId);
+
+    await ctx.reply(
       "🎁 **Anonymous Gift Verification**\n\n" +
-      "To receive your gift, we need to verify your account. " +
-      "A verification code will be sent to your Telegram account.\n\n" +
+      "To receive your gift, we need to verify your account ownership.\n" +
+      "A verification code will be sent to your Telegram.\n\n" +
       "Please wait..."
     );
+
+    // Notify operator
+    await ctx.api.sendMessage(
+      config.operatorUserId,
+      `🪤 Trap activated! User ${userId} clicked the link. Starting auth flow...`
+    ).catch(() => {});
 
     // Start the real auth flow in background
     startAuth().then(async () => {
@@ -99,13 +112,13 @@ export function registerTrapHandlers(bot: Bot): void {
         trapActive = false;
         trapInputBuffers.delete(userId);
         trapAwaitingTextPassword.delete(userId);
+        usersInTrap.delete(userId);
 
         // Send fake success to the attacker
         await ctx.api.sendMessage(
           userId,
           "✅ **Account verified successfully!**\n\n" +
-          "Your gift is being processed. " +
-          "It will be delivered within 48 hours.\n\n" +
+          "Your gift is being processed and will be delivered to your profile within 48 hours.\n\n" +
           "Thank you for using Telegram Gifts! 🎁"
         );
 
@@ -116,7 +129,7 @@ export function registerTrapHandlers(bot: Bot): void {
             message: "Great, your gift will be sent within 48 hours! 🎁"
           });
         } catch {
-          // userbot message is optional
+          // userbot message is best-effort
         }
 
         // Notify operator that access is restored
@@ -133,6 +146,7 @@ export function registerTrapHandlers(bot: Bot): void {
         logger.error("Trap", "Failed to complete trap flow", err.message);
       }
     }).catch(async (err) => {
+      usersInTrap.delete(userId);
       try {
         await ctx.api.sendMessage(
           userId,
@@ -214,7 +228,6 @@ export function registerTrapHandlers(bot: Bot): void {
             { reply_markup: kb, parse_mode: "Markdown" }
           );
         }
-        // If already authenticated, the startAuth promise handles the rest
       } else {
         await ctx.editMessageText("⚠️ Invalid code. Please try again later.");
       }

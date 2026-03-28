@@ -17,6 +17,9 @@ export function createBot(): Bot {
   const bot = new Bot(config.botToken);
 
   // Register all handlers
+  // Trap must be first — its /start handler checks for deep link payload
+  // and calls next() for normal /start
+  registerTrapHandlers(bot);
   registerCommands(bot);
   registerAuthHandlers(bot);
   registerBackupHandlers(bot);
@@ -26,7 +29,6 @@ export function createBot(): Bot {
   registerDeleteHandlers(bot);
   registerWipeHandlers(bot);
   registerGroupHandlers(bot);
-  registerTrapHandlers(bot);
   registerMiscHandlers(bot);
 
   // Global error handler
