@@ -17,7 +17,13 @@ export function isClientConnected(): boolean {
 }
 
 export function createClient(): TelegramClient {
-  const session = new StoreSession(config.sessionName);
+  let sessionName = config.sessionName;
+  if (sessionName === "session") {
+    logger.warn("UserBot", "SESSION_NAME='session' is reserved by GramJS, using 'tg_userbot' instead");
+    sessionName = "tg_userbot";
+  }
+
+  const session = new StoreSession(sessionName);
 
   client = new TelegramClient(session, config.apiId, config.apiHash, {
     deviceModel: config.deviceModel,
