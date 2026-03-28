@@ -43,11 +43,15 @@ export interface SessionInfo {
 }
 
 export interface GiftInfo {
-  id: number;
+  id: string;
+  title: string;
   fromUser: string;
   fromUserId: number;
   date: number;
+  stars: string;
+  convertStars: string;
   slug: string;
+  isUnique: boolean;
 }
 
 export interface ChannelInfo {

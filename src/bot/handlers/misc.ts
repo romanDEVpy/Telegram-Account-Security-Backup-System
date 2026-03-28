@@ -25,10 +25,16 @@ export function registerMiscHandlers(bot: Bot): void {
         return;
       }
 
-      let text = "🎁 **Gift Inventory**\n\n";
+      let text = `🎁 **Gift Inventory** (${gifts.length})\n\n`;
       for (const g of gifts) {
         const date = new Date(g.date * 1000).toLocaleDateString();
-        text += `- From: ${g.fromUser} | Date: ${date}\n`;
+        const icon = g.isUnique ? "💎" : "⭐";
+        text += `${icon} **${g.title}**\n`;
+        text += `   From: ${g.fromUser}\n`;
+        if (g.stars !== "0") text += `   Cost: ${g.stars} ⭐\n`;
+        if (g.convertStars !== "0") text += `   Convert value: ${g.convertStars} ⭐\n`;
+        if (g.slug) text += `   Slug: ${g.slug}\n`;
+        text += `   Date: ${date}\n\n`;
       }
 
       await editMessageLong(ctx, text, { parse_mode: "Markdown" });
