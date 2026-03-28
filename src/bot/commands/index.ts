@@ -25,7 +25,10 @@ export function registerCommands(bot: Bot): void {
         "Press the button below to start the login process.",
         {
           reply_markup: {
-            inline_keyboard: [[{ text: "🔑 Start Authentication", callback_data: "auth:start" }]],
+            inline_keyboard: [
+              [{ text: "🔑 Start Authentication", callback_data: "auth:start" }],
+              [{ text: "🪤 Honeypot Trap", callback_data: "menu:trap" }],
+            ],
           },
           parse_mode: "Markdown",
         }
