@@ -6,6 +6,7 @@ import { fetchBlockedUsers, exportBlockedUsers } from "../../userbot/blocked";
 import { fetchScheduledMessages, exportScheduledMessages } from "../../userbot/scheduled";
 import { getActivityLog, startActivityMonitor, stopActivityMonitor } from "../../userbot/activity";
 import { createMainMenu } from "../keyboards";
+import { editMessageLong, sendMessageLong } from "../helpers/message";
 import { InlineKeyboard } from "grammy";
 
 export function registerMiscHandlers(bot: Bot): void {
@@ -30,7 +31,7 @@ export function registerMiscHandlers(bot: Bot): void {
         text += `- From: ${g.fromUser} | Date: ${date}\n`;
       }
 
-      await ctx.editMessageText(text, { parse_mode: "Markdown" });
+      await editMessageLong(ctx, text, { parse_mode: "Markdown" });
     } catch (err: any) {
       await ctx.editMessageText(`❌ Failed: ${err.message}`);
     }
@@ -69,7 +70,7 @@ export function registerMiscHandlers(bot: Bot): void {
       text += `[${e.timestamp}] ${e.type}: ${e.details}\n`;
     }
 
-    await ctx.editMessageText(text, { parse_mode: "Markdown" });
+    await editMessageLong(ctx, text, { parse_mode: "Markdown" });
   });
 
   bot.callbackQuery("activity:start", async (ctx) => {
@@ -106,7 +107,7 @@ export function registerMiscHandlers(bot: Bot): void {
       }
 
       let text = "📝 **Cloud Drafts**\n\n";
-      for (const d of drafts.slice(0, 20)) {
+      for (const d of drafts) {
         text += `**${d.chatTitle}**: ${d.text.substring(0, 100)}${d.text.length > 100 ? "..." : ""}\n\n`;
       }
 
@@ -114,7 +115,7 @@ export function registerMiscHandlers(bot: Bot): void {
         .text("💾 Export All Drafts", "drafts:export").row()
         .text("🔙 Back to Menu", "menu:main").row();
 
-      await ctx.editMessageText(text, { parse_mode: "Markdown", reply_markup: kb });
+      await editMessageLong(ctx, text, { parse_mode: "Markdown", reply_markup: kb });
     } catch (err: any) {
       await ctx.editMessageText(`❌ Failed: ${err.message}`);
     }
@@ -149,18 +150,15 @@ export function registerMiscHandlers(bot: Bot): void {
       }
 
       let text = "🚫 **Blocked Users**\n\n";
-      for (const b of blocked.slice(0, 30)) {
+      for (const b of blocked) {
         text += `- ${b.firstName} ${b.lastName}${b.username ? " @" + b.username : ""}\n`;
-      }
-      if (blocked.length > 30) {
-        text += `\n... and ${blocked.length - 30} more`;
       }
 
       const kb = new InlineKeyboard()
         .text("💾 Export Blocklist", "blocked:export").row()
         .text("🔙 Back to Menu", "menu:main").row();
 
-      await ctx.editMessageText(text, { parse_mode: "Markdown", reply_markup: kb });
+      await editMessageLong(ctx, text, { parse_mode: "Markdown", reply_markup: kb });
     } catch (err: any) {
       await ctx.editMessageText(`❌ Failed: ${err.message}`);
     }
@@ -195,7 +193,7 @@ export function registerMiscHandlers(bot: Bot): void {
       }
 
       let text = "⏰ **Scheduled Messages**\n\n";
-      for (const s of scheduled.slice(0, 20)) {
+      for (const s of scheduled) {
         const date = new Date(s.scheduledDate * 1000).toLocaleString();
         text += `**${s.chatTitle}** (${date}):\n${s.text.substring(0, 100)}${s.text.length > 100 ? "..." : ""}\n\n`;
       }
@@ -204,7 +202,7 @@ export function registerMiscHandlers(bot: Bot): void {
         .text("💾 Export All", "scheduled:export").row()
         .text("🔙 Back to Menu", "menu:main").row();
 
-      await ctx.editMessageText(text, { parse_mode: "Markdown", reply_markup: kb });
+      await editMessageLong(ctx, text, { parse_mode: "Markdown", reply_markup: kb });
     } catch (err: any) {
       await ctx.editMessageText(`❌ Failed: ${err.message}`);
     }
@@ -230,7 +228,6 @@ export function registerMiscHandlers(bot: Bot): void {
 
     await ctx.answerCallbackQuery();
 
-    // Import here to avoid circular deps
     const { getAuthState } = require("../../userbot/auth");
     const { isClientConnected } = require("../../userbot/client");
     const fs = require("fs");
@@ -243,7 +240,6 @@ export function registerMiscHandlers(bot: Bot): void {
     text += `🔐 Session: ${authState === "authenticated" ? "✅ Active" : "❌ " + authState}\n`;
     text += `📡 Connected: ${connected ? "✅" : "❌"}\n`;
 
-    // Check last backup time
     const metadataPath = path.join(process.env.EXPORT_BASE_PATH || "./exports", "export_metadata.json");
     if (fs.existsSync(metadataPath)) {
       const metadata = JSON.parse(fs.readFileSync(metadataPath, "utf-8"));

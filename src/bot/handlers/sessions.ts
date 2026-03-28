@@ -2,6 +2,7 @@ import { Bot } from "grammy";
 import { isAuthorizedUser } from "../../shared/config";
 import { fetchActiveSessions, terminateSession } from "../../userbot/sessions";
 import { createSessionList, createConfirmDialog } from "../keyboards";
+import { editMessageLong } from "../helpers/message";
 
 export function registerSessionHandlers(bot: Bot): void {
   bot.callbackQuery("menu:sessions", async (ctx) => {
@@ -32,12 +33,12 @@ export function registerSessionHandlers(bot: Bot): void {
         }));
 
       if (terminatable.length > 0) {
-        await ctx.editMessageText(text, {
+        await editMessageLong(ctx, text, {
           parse_mode: "Markdown",
           reply_markup: createSessionList(terminatable),
         });
       } else {
-        await ctx.editMessageText(text + "\nNo terminatable sessions (only current session).", {
+        await editMessageLong(ctx, text + "\nNo terminatable sessions (only current session).", {
           parse_mode: "Markdown",
         });
       }

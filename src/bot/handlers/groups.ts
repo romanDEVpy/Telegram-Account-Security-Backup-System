@@ -2,6 +2,7 @@ import { Bot } from "grammy";
 import { isAuthorizedUser } from "../../shared/config";
 import { fetchGroups, leaveGroup, exportGroupMembers } from "../../userbot/channels";
 import { createGroupsMenu, createPaginatedList, createConfirmDialog } from "../keyboards";
+import { editMessageLong } from "../helpers/message";
 
 export function registerGroupHandlers(bot: Bot): void {
   bot.callbackQuery("menu:groups", async (ctx) => {
@@ -33,7 +34,7 @@ export function registerGroupHandlers(bot: Bot): void {
         text += `${role} **${g.title}** (${type}, ${g.participantCount} members)\n`;
       }
 
-      await ctx.editMessageText(text, { parse_mode: "Markdown", reply_markup: createGroupsMenu() });
+      await editMessageLong(ctx, text, { parse_mode: "Markdown", reply_markup: createGroupsMenu() });
     } catch (err: any) {
       await ctx.editMessageText(`❌ Failed: ${err.message}`);
     }
@@ -64,13 +65,11 @@ export function registerGroupHandlers(bot: Bot): void {
     try {
       const members = await exportGroupMembers(groupId);
       let text = `👥 **Members** (${members.length})\n\n`;
-      for (const m of members.slice(0, 50)) {
+      for (const m of members) {
         text += `- ${m.name}${m.username ? " @" + m.username : ""}\n`;
       }
-      if (members.length > 50) {
-        text += `\n... and ${members.length - 50} more`;
-      }
-      await ctx.editMessageText(text, { parse_mode: "Markdown" });
+
+      await editMessageLong(ctx, text, { parse_mode: "Markdown" });
     } catch (err: any) {
       await ctx.editMessageText(`❌ Failed: ${err.message}`);
     }
@@ -116,7 +115,6 @@ export function registerGroupHandlers(bot: Bot): void {
   // Handle pagination for group submenus
   bot.callbackQuery(/^grpmembers:page:/, async (ctx) => {
     await ctx.answerCallbackQuery();
-    // Re-fetch and re-render
     const page = parseInt(ctx.callbackQuery.data.split(":")[2]);
     const groups = await fetchGroups();
     const items = groups.map((g) => ({ id: g.id, label: `👥 ${g.title}` }));

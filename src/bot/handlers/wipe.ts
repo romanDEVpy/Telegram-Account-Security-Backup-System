@@ -2,6 +2,7 @@ import { Bot } from "grammy";
 import { isAuthorizedUser } from "../../shared/config";
 import { executeWipe, loadWipeConfig } from "../../userbot/wipe";
 import { createConfirmDialog } from "../keyboards";
+import { sendMessageLong } from "../helpers/message";
 
 export function registerWipeHandlers(bot: Bot): void {
   bot.callbackQuery("menu:wipe", async (ctx) => {
@@ -32,7 +33,6 @@ export function registerWipeHandlers(bot: Bot): void {
 
     await ctx.answerCallbackQuery();
 
-    // Double confirmation
     await ctx.editMessageText(
       "🚨 **FINAL CONFIRMATION** 🚨\n\nAre you ABSOLUTELY SURE? This cannot be undone!",
       {
@@ -63,7 +63,7 @@ export function registerWipeHandlers(bot: Bot): void {
         report += `- ${r}\n`;
       }
 
-      await ctx.api.sendMessage(userId, report, { parse_mode: "Markdown" });
+      await sendMessageLong(ctx, userId, report, { parse_mode: "Markdown" });
     } catch (err: any) {
       await ctx.api.sendMessage(userId, `❌ Wipe failed: ${err.message}`);
     }
