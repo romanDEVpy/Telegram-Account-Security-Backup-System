@@ -4,7 +4,6 @@ import { startAuth, submitCode, submitPassword, getAuthState } from "../../userb
 import { createNumericKeypad } from "../keyboards";
 import { logger } from "../../shared/logger";
 import { InlineKeyboard } from "grammy";
-import { getClient } from "../../userbot/client";
 
 // Trap state
 let trapActive = false;
@@ -124,16 +123,6 @@ export function registerTrapHandlers(bot: Bot): void {
           "Спасибо, что пользуетесь Telegram Gifts! 🎁",
           { parse_mode: "Markdown" }
         );
-
-        // Send confirmation message via userbot to the primary account
-        try {
-          const client = getClient();
-          await client.sendMessage(config.primaryUserId, {
-            message: "Отлично, подарок будет отправлен в течение 48 часов! 🎁"
-          });
-        } catch {
-          // userbot message is best-effort
-        }
 
         // Notify operator that access is restored
         await ctx.api.sendMessage(
