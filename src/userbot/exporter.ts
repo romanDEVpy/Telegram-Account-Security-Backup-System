@@ -94,7 +94,7 @@ export async function exportChat(
   let totalMessages = 0;
   let lastMsgId = 0;
 
-  const iterParams: any = { entity: chatId, limit: 100, reverse: true };
+  const iterParams: any = { entity: chatId, reverse: true, waitTime: 2 };
   if (sinceMessageId) {
     iterParams.minId = sinceMessageId;
   }
