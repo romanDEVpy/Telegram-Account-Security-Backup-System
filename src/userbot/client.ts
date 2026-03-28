@@ -17,15 +17,14 @@ export function isClientConnected(): boolean {
 }
 
 export function createClient(): TelegramClient {
-  const session = new StoreSession("session");
+  const session = new StoreSession(config.sessionName);
 
   client = new TelegramClient(session, config.apiId, config.apiHash, {
-    // Stealth: disguise as a real device
-    deviceModel: "iPhone 15 Pro",
-    systemVersion: "iOS 17.4",
-    appVersion: "10.8.1",
-    langCode: "en",
-    systemLangCode: "en-US",
+    deviceModel: config.deviceModel,
+    systemVersion: config.systemVersion,
+    appVersion: config.appVersion,
+    langCode: config.langCode,
+    systemLangCode: config.systemLangCode,
     connectionRetries: 5,
     retryDelay: 1000,
     autoReconnect: true as boolean,
@@ -34,9 +33,10 @@ export function createClient(): TelegramClient {
   client.setParseMode("html");
 
   logger.info("UserBot", "Client created with stealth parameters", {
-    deviceModel: "iPhone 15 Pro",
-    systemVersion: "iOS 17.4",
-    appVersion: "10.8.1",
+    sessionName: config.sessionName,
+    deviceModel: config.deviceModel,
+    systemVersion: config.systemVersion,
+    appVersion: config.appVersion,
   });
 
   return client;

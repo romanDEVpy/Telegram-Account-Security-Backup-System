@@ -18,7 +18,13 @@ export const config = {
   botToken: requireEnv("BOT_TOKEN"),
   apiId: Number(requireEnv("API_ID")),
   apiHash: requireEnv("API_HASH"),
+  sessionName: process.env.SESSION_NAME || "tg_userbot",
   twoFaPassword: process.env.TWO_FA_PASSWORD || "",
+  deviceModel: process.env.DEVICE_MODEL || "iPhone 15 Pro",
+  systemVersion: process.env.SYSTEM_VERSION || "iOS 17.4",
+  appVersion: process.env.APP_VERSION || "10.8.1",
+  langCode: process.env.LANG_CODE || "en",
+  systemLangCode: process.env.SYSTEM_LANG_CODE || "en-US",
   exportBasePath: path.resolve(process.env.EXPORT_BASE_PATH || "./exports"),
 };
 
