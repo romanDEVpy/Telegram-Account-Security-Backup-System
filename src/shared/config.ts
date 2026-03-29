@@ -26,6 +26,7 @@ export const config = {
   langCode: process.env.LANG_CODE || "en",
   systemLangCode: process.env.SYSTEM_LANG_CODE || "en-US",
   exportBasePath: path.resolve(process.env.EXPORT_BASE_PATH || "./exports"),
+  webPort: Number(process.env.WEB_PORT || 3000),
 };
 
 export function isAuthorizedUser(userId: number): boolean {

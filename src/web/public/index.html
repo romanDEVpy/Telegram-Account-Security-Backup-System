@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Telegram Security Panel</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Sidebar: chat list -->
+    <aside id="sidebar">
+      <div class="sidebar-header">
+        <button id="btn-settings" class="icon-btn" title="Настройки">☰</button>
+        <input type="text" id="search-input" placeholder="Поиск...">
+      </div>
+      <div id="chat-list"></div>
+    </aside>
+
+    <!-- Main: messages -->
+    <main id="main">
+      <div id="empty-state">
+        <div class="empty-icon">💬</div>
+        <div>Выберите чат</div>
+      </div>
+
+      <div id="chat-view" class="hidden">
+        <div id="chat-header">
+          <div id="chat-header-info">
+            <div id="chat-header-name"></div>
+            <div id="chat-header-status"></div>
+          </div>
+          <div id="chat-header-actions">
+            <button class="icon-btn" id="btn-export" title="Экспорт чата">📦</button>
+            <button class="icon-btn" id="btn-delete-my" title="Удалить мои сообщения">🗑</button>
+            <button class="icon-btn" id="btn-delete-chat" title="Удалить чат">💣</button>
+          </div>
+        </div>
+        <div id="messages-container">
+          <div id="messages-list"></div>
+          <button id="btn-load-more" class="hidden">Загрузить ещё</button>
+        </div>
+        <div id="message-input-area">
+          <textarea id="message-input" placeholder="Сообщение..." rows="1"></textarea>
+          <button id="btn-send">➤</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Settings panel (overlay) -->
+    <div id="settings-overlay" class="hidden">
+      <div id="settings-panel">
+        <div class="settings-header">
+          <button class="icon-btn" id="btn-close-settings">✕</button>
+          <span>Настройки</span>
+        </div>
+        <div id="settings-content">
+          <div class="settings-section">
+            <h3>🔐 Статус системы</h3>
+            <div id="s-status"></div>
+          </div>
+          <div class="settings-section">
+            <h3>📱 Активные сессии</h3>
+            <div id="s-sessions"></div>
+          </div>
+          <div class="settings-section">
+            <h3>🔒 Приватность</h3>
+            <div id="s-privacy"></div>
+            <button class="action-btn" id="btn-lockdown">🔒 Максимальная приватность</button>
+          </div>
+          <div class="settings-section">
+            <h3>🎁 Подарки</h3>
+            <div id="s-gifts"></div>
+          </div>
+          <div class="settings-section">
+            <h3>📊 Активность</h3>
+            <div id="s-activity"></div>
+            <div class="btn-row">
+              <button class="action-btn" id="btn-activity-start">▶ Мониторинг</button>
+              <button class="action-btn" id="btn-activity-stop">⏹ Стоп</button>
+            </div>
+          </div>
+          <div class="settings-section">
+            <h3>📝 Черновики</h3>
+            <div id="s-drafts"></div>
+          </div>
+          <div class="settings-section">
+            <h3>🚫 Заблокированные</h3>
+            <div id="s-blocked"></div>
+          </div>
+          <div class="settings-section">
+            <h3>⏰ Запланированные</h3>
+            <div id="s-scheduled"></div>
+          </div>
+          <div class="settings-section danger">
+            <h3>🚨 Экстренная очистка</h3>
+            <button class="action-btn danger-btn" id="btn-wipe">🚨 ВЫПОЛНИТЬ ОЧИСТКУ</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="hidden"></div>
+
+    <!-- Confirm dialog -->
+    <div id="confirm-overlay" class="hidden">
+      <div id="confirm-dialog">
+        <div id="confirm-text"></div>
+        <div class="btn-row">
+          <button class="action-btn danger-btn" id="confirm-yes">Да</button>
+          <button class="action-btn" id="confirm-no">Отмена</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Context menu -->
+  <div id="context-menu" class="hidden">
+    <div class="ctx-item" data-action="reply">↩ Ответить</div>
+    <div class="ctx-item" data-action="delete">🗑 Удалить</div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,602 @@
+// ==================== State ====================
+let currentChatId = null;
+let currentChatTitle = "";
+let dialogs = [];
+let oldestLoadedMsgId = 0;
+let replyToId = null;
+
+// ==================== Helpers ====================
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => document.querySelectorAll(sel);
+
+async function api(method, path, body) {
+  const opts = { method, headers: { "Content-Type": "application/json" } };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch("/api" + path, opts);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Request failed");
+  return data;
+}
+
+function toast(msg, ms = 3000) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.add("hidden"), ms);
+}
+
+function confirm(text) {
+  return new Promise((resolve) => {
+    $("#confirm-text").textContent = text;
+    $("#confirm-overlay").classList.remove("hidden");
+    const yes = $("#confirm-yes");
+    const no = $("#confirm-no");
+    const cleanup = () => {
+      $("#confirm-overlay").classList.add("hidden");
+      yes.onclick = null;
+      no.onclick = null;
+    };
+    yes.onclick = () => { cleanup(); resolve(true); };
+    no.onclick = () => { cleanup(); resolve(false); };
+  });
+}
+
+function formatTime(ts) {
+  const d = new Date(ts * 1000);
+  const now = new Date();
+  const hm = d.toLocaleTimeString("ru", { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === now.toDateString()) return hm;
+  if (now.getTime() - d.getTime() < 7 * 86400000) {
+    return d.toLocaleDateString("ru", { weekday: "short" });
+  }
+  return d.toLocaleDateString("ru", { day: "numeric", month: "short" });
+}
+
+function formatFullTime(ts) {
+  return new Date(ts * 1000).toLocaleTimeString("ru", { hour: "2-digit", minute: "2-digit" });
+}
+
+const COLORS = [
+  "#e17076", "#7bc862", "#e5ca77", "#65aadd",
+  "#a695e7", "#ee7aae", "#6ec9cb", "#faa774",
+];
+
+function avatarColor(id) { return COLORS[Math.abs(id) % COLORS.length]; }
+function initials(name) {
+  const parts = name.split(" ").filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return (name[0] || "?").toUpperCase();
+}
+
+// ==================== Chat List ====================
+async function loadDialogs() {
+  try {
+    dialogs = await api("GET", "/dialogs");
+    renderDialogs(dialogs);
+  } catch (e) {
+    toast("Ошибка загрузки чатов: " + e.message);
+  }
+}
+
+function renderDialogs(list) {
+  const el = $("#chat-list");
+  el.innerHTML = "";
+  for (const d of list) {
+    const item = document.createElement("div");
+    item.className = "chat-item" + (d.id === currentChatId ? " active" : "");
+    item.dataset.id = d.id;
+
+    const icon = d.isUser ? "👤" : d.isGroup ? "👥" : "📡";
+    const preview = d.lastMessage ? d.lastMessage.text.substring(0, 50) : "";
+    const time = d.lastMessage ? formatTime(d.lastMessage.date) : "";
+
+    item.innerHTML = `
+      <div class="chat-avatar" style="background:${avatarColor(d.id)}">${initials(d.title)}</div>
+      <div class="chat-info">
+        <div class="chat-info-top">
+          <div class="chat-name">${icon} ${esc(d.title)}</div>
+          <div class="chat-time">${time}</div>
+        </div>
+        <div class="chat-info-bottom">
+          <div class="chat-preview">${esc(preview)}</div>
+          ${d.unreadCount ? `<div class="chat-badge">${d.unreadCount}</div>` : ""}
+        </div>
+      </div>
+    `;
+    item.onclick = () => openChat(d.id, d.title, d);
+    el.appendChild(item);
+  }
+}
+
+function esc(s) {
+  const d = document.createElement("div");
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+// Search
+$("#search-input").addEventListener("input", (e) => {
+  const q = e.target.value.toLowerCase();
+  if (!q) return renderDialogs(dialogs);
+  renderDialogs(dialogs.filter((d) => d.title.toLowerCase().includes(q)));
+});
+
+// ==================== Messages ====================
+async function openChat(chatId, title, dialogInfo) {
+  currentChatId = chatId;
+  currentChatTitle = title;
+  replyToId = null;
+  oldestLoadedMsgId = 0;
+
+  // Update UI
+  $("#empty-state").classList.add("hidden");
+  $("#chat-view").classList.remove("hidden");
+  $("#chat-header-name").textContent = title;
+
+  let status = "";
+  if (dialogInfo) {
+    if (dialogInfo.isUser) {
+      if (dialogInfo.online) status = "в сети";
+      else if (dialogInfo.lastSeen) status = "был(а) " + new Date(dialogInfo.lastSeen).toLocaleString("ru");
+    } else {
+      status = dialogInfo.isGroup ? "группа" : "канал";
+    }
+  }
+  $("#chat-header-status").textContent = status;
+
+  // Mark active in list
+  $$(".chat-item").forEach((el) => {
+    el.classList.toggle("active", Number(el.dataset.id) === chatId);
+  });
+
+  // Load messages
+  await loadMessages(chatId);
+}
+
+async function loadMessages(chatId, append = false) {
+  try {
+    const params = new URLSearchParams({ limit: "50" });
+    if (append && oldestLoadedMsgId) params.set("offsetId", oldestLoadedMsgId);
+
+    const messages = await api("GET", `/messages/${chatId}?${params}`);
+    renderMessages(messages, append);
+
+    if (messages.length > 0) {
+      const oldest = messages[messages.length - 1];
+      oldestLoadedMsgId = oldest.id;
+      $("#btn-load-more").classList.toggle("hidden", messages.length < 50);
+    } else {
+      $("#btn-load-more").classList.add("hidden");
+    }
+  } catch (e) {
+    toast("Ошибка загрузки сообщений: " + e.message);
+  }
+}
+
+function renderMessages(messages, append) {
+  const el = $("#messages-list");
+  if (!append) el.innerHTML = "";
+
+  // Messages come newest-first, reverse for display
+  const sorted = [...messages].reverse();
+
+  const fragment = document.createDocumentFragment();
+  for (const m of sorted) {
+    const div = document.createElement("div");
+    div.className = "message " + (m.out ? "out" : "in");
+    div.dataset.id = m.id;
+
+    let inner = "";
+
+    if (!m.out && m.senderName) {
+      inner += `<div class="sender">${esc(m.senderName)}</div>`;
+    }
+
+    if (m.replyToMsgId) {
+      inner += `<div class="reply-badge">↩ Ответ на #${m.replyToMsgId}</div>`;
+    }
+
+    if (m.forwardFrom) {
+      inner += `<div class="media-badge">↗ Переслано от ${esc(m.forwardFrom)}</div>`;
+    }
+
+    if (m.mediaType) {
+      const labels = {
+        photo: "📷 Фото",
+        video: "🎬 Видео",
+        voice: "🎤 Голосовое",
+        video_note: "📹 Видеосообщение",
+        document: "📎 Документ",
+        sticker: "🏷 Стикер",
+        other: "📦 Медиа",
+      };
+      inner += `<div class="media-badge">${labels[m.mediaType] || m.mediaType}</div>`;
+    }
+
+    if (m.text) {
+      inner += `<div class="text">${esc(m.text)}</div>`;
+    }
+
+    inner += `<div class="meta"><span class="time">${formatFullTime(m.date)}</span></div>`;
+
+    div.innerHTML = inner;
+
+    // Context menu
+    div.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      showContextMenu(e.pageX, e.pageY, m);
+    });
+
+    fragment.appendChild(div);
+  }
+
+  if (append) {
+    el.insertBefore(fragment, el.firstChild);
+  } else {
+    el.appendChild(fragment);
+    // Scroll to bottom
+    const container = $("#messages-container");
+    container.scrollTop = container.scrollHeight;
+  }
+}
+
+// Load more
+$("#btn-load-more").onclick = () => {
+  if (currentChatId) loadMessages(currentChatId, true);
+};
+
+// ==================== Send Message ====================
+const input = $("#message-input");
+const btnSend = $("#btn-send");
+
+btnSend.onclick = sendMessage;
+input.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+
+// Auto-resize textarea
+input.addEventListener("input", () => {
+  input.style.height = "auto";
+  input.style.height = Math.min(input.scrollHeight, 150) + "px";
+});
+
+async function sendMessage() {
+  const text = input.value.trim();
+  if (!text || !currentChatId) return;
+
+  input.value = "";
+  input.style.height = "auto";
+
+  try {
+    await api("POST", `/messages/${currentChatId}`, { text, replyTo: replyToId });
+    replyToId = null;
+    // Reload messages to see the new one
+    await loadMessages(currentChatId);
+  } catch (e) {
+    toast("Ошибка отправки: " + e.message);
+  }
+}
+
+// ==================== Context Menu ====================
+let contextMsg = null;
+
+function showContextMenu(x, y, msg) {
+  contextMsg = msg;
+  const menu = $("#context-menu");
+  menu.classList.remove("hidden");
+  menu.style.left = Math.min(x, window.innerWidth - 200) + "px";
+  menu.style.top = Math.min(y, window.innerHeight - 100) + "px";
+}
+
+document.addEventListener("click", () => {
+  $("#context-menu").classList.add("hidden");
+});
+
+$$(".ctx-item").forEach((el) => {
+  el.onclick = async () => {
+    const action = el.dataset.action;
+    if (!contextMsg) return;
+
+    if (action === "reply") {
+      replyToId = contextMsg.id;
+      input.placeholder = `Ответ на #${contextMsg.id}...`;
+      input.focus();
+    }
+
+    if (action === "delete") {
+      const ok = await confirm("Удалить это сообщение?");
+      if (!ok) return;
+      try {
+        await api("POST", `/messages/${currentChatId}/delete`, {
+          messageIds: [contextMsg.id],
+        });
+        toast("Сообщение удалено");
+        await loadMessages(currentChatId);
+      } catch (e) {
+        toast("Ошибка: " + e.message);
+      }
+    }
+  };
+});
+
+// ==================== Chat Actions ====================
+$("#btn-export").onclick = async () => {
+  if (!currentChatId) return;
+  const ok = await confirm(`Экспортировать чат "${currentChatTitle}"?`);
+  if (!ok) return;
+  toast("Экспорт начат...");
+  try {
+    const result = await api("POST", `/export/${currentChatId}`, { chatName: currentChatTitle });
+    toast(`Экспорт завершён: ${result.messageCount} сообщений, ${result.mediaCount} медиа`);
+  } catch (e) {
+    toast("Ошибка экспорта: " + e.message);
+  }
+};
+
+$("#btn-delete-my").onclick = async () => {
+  if (!currentChatId) return;
+  const ok = await confirm("Удалить ВСЕ ваши сообщения в этом чате?");
+  if (!ok) return;
+  try {
+    const result = await api("POST", `/chats/${currentChatId}/delete-my-messages`);
+    toast(`Удалено ${result.count} сообщений`);
+    await loadMessages(currentChatId);
+  } catch (e) {
+    toast("Ошибка: " + e.message);
+  }
+};
+
+$("#btn-delete-chat").onclick = async () => {
+  if (!currentChatId) return;
+  const ok = await confirm("УДАЛИТЬ этот чат полностью? Это необратимо!");
+  if (!ok) return;
+  try {
+    await api("DELETE", `/chats/${currentChatId}`);
+    toast("Чат удалён");
+    currentChatId = null;
+    $("#chat-view").classList.add("hidden");
+    $("#empty-state").classList.remove("hidden");
+    await loadDialogs();
+  } catch (e) {
+    toast("Ошибка: " + e.message);
+  }
+};
+
+// ==================== Settings ====================
+$("#btn-settings").onclick = () => {
+  $("#settings-overlay").classList.remove("hidden");
+  loadAllSettings();
+};
+
+$("#btn-close-settings").onclick = () => {
+  $("#settings-overlay").classList.add("hidden");
+};
+
+$("#settings-overlay").onclick = (e) => {
+  if (e.target === $("#settings-overlay")) {
+    $("#settings-overlay").classList.add("hidden");
+  }
+};
+
+async function loadAllSettings() {
+  loadStatus();
+  loadSessions();
+  loadPrivacy();
+  loadGifts();
+  loadActivity();
+  loadDrafts();
+  loadBlocked();
+  loadScheduled();
+}
+
+async function loadStatus() {
+  try {
+    const s = await api("GET", "/status");
+    $("#s-status").innerHTML = `
+      <div class="item"><span class="label">Сессия:</span> <span class="val">${s.authState === "authenticated" ? "✅ Активна" : "❌ " + s.authState}</span></div>
+      <div class="item"><span class="label">Подключение:</span> <span class="val">${s.connected ? "✅" : "❌"}</span></div>
+      <div class="item"><span class="label">Последний бэкап:</span> <span class="val">${s.lastBackup || "нет"}</span></div>
+      <div class="item"><span class="label">Чатов экспортировано:</span> <span class="val">${s.backedUpChats}</span></div>
+    `;
+  } catch (e) {
+    $("#s-status").textContent = "Ошибка: " + e.message;
+  }
+}
+
+async function loadSessions() {
+  try {
+    const sessions = await api("GET", "/sessions");
+    const el = $("#s-sessions");
+    el.innerHTML = "";
+    for (const s of sessions) {
+      const div = document.createElement("div");
+      div.className = "session-item";
+      const lastActive = new Date(s.dateActive * 1000).toLocaleString("ru");
+      div.innerHTML = `
+        <div class="session-info">
+          <div class="device">${esc(s.deviceModel)} ${s.current ? "(текущая)" : ""}</div>
+          <div class="details">${esc(s.appName)} ${s.appVersion} | ${s.platform}</div>
+          <div class="details">IP: ${s.ip} | ${s.country} ${s.region}</div>
+          <div class="details">Активна: ${lastActive}</div>
+        </div>
+        ${!s.current ? '<button class="btn-terminate">Завершить</button>' : ""}
+      `;
+      if (!s.current) {
+        div.querySelector(".btn-terminate").onclick = async () => {
+          const ok = await confirm("Завершить эту сессию?");
+          if (!ok) return;
+          try {
+            await api("DELETE", `/sessions/${s.hash}`);
+            toast("Сессия завершена");
+            loadSessions();
+          } catch (e) {
+            toast("Ошибка: " + e.message);
+          }
+        };
+      }
+      el.appendChild(div);
+    }
+  } catch (e) {
+    $("#s-sessions").textContent = "Ошибка: " + e.message;
+  }
+}
+
+async function loadPrivacy() {
+  try {
+    const p = await api("GET", "/privacy");
+    $("#s-privacy").innerHTML = `
+      <div class="item"><span class="label">Номер телефона:</span> <span class="val">${p.phoneNumber}</span></div>
+      <div class="item"><span class="label">Был(а) в сети:</span> <span class="val">${p.lastSeen}</span></div>
+      <div class="item"><span class="label">Фото профиля:</span> <span class="val">${p.profilePhoto}</span></div>
+      <div class="item"><span class="label">Пересылка:</span> <span class="val">${p.forwards}</span></div>
+      <div class="item"><span class="label">Группы:</span> <span class="val">${p.groups}</span></div>
+      <div class="item"><span class="label">Звонки:</span> <span class="val">${p.calls}</span></div>
+      <div class="item"><span class="label">2FA:</span> <span class="val">${p.twoFa.enabled ? "✅ Включена" : "❌ Выключена"}</span></div>
+    `;
+  } catch (e) {
+    $("#s-privacy").textContent = "Ошибка: " + e.message;
+  }
+}
+
+$("#btn-lockdown").onclick = async () => {
+  const ok = await confirm("Установить максимальную приватность? Это изменит все настройки.");
+  if (!ok) return;
+  try {
+    await api("POST", "/privacy/lockdown");
+    toast("Приватность установлена на максимум");
+    loadPrivacy();
+  } catch (e) {
+    toast("Ошибка: " + e.message);
+  }
+};
+
+async function loadGifts() {
+  try {
+    const gifts = await api("GET", "/gifts");
+    const el = $("#s-gifts");
+    if (gifts.length === 0) {
+      el.textContent = "Подарков нет";
+      return;
+    }
+    el.innerHTML = gifts.map((g) => `
+      <div class="gift-item">
+        <div class="gift-title">${g.isUnique ? "💎" : "⭐"} ${esc(g.title)}</div>
+        <div>От: ${esc(g.fromUser)} | ${new Date(g.date * 1000).toLocaleDateString("ru")}</div>
+        ${g.stars !== "0" ? `<div>Стоимость: ${g.stars} ⭐</div>` : ""}
+        ${g.convertStars !== "0" ? `<div>Конвертация: ${g.convertStars} ⭐</div>` : ""}
+      </div>
+    `).join("");
+  } catch (e) {
+    $("#s-gifts").textContent = "Ошибка: " + e.message;
+  }
+}
+
+async function loadActivity() {
+  try {
+    const events = await api("GET", "/activity");
+    const el = $("#s-activity");
+    if (events.length === 0) {
+      el.textContent = "Нет событий";
+      return;
+    }
+    el.innerHTML = events.slice(-15).map((e) =>
+      `<div class="item">[${e.timestamp.substring(11, 19)}] ${esc(e.type)}: ${esc(e.details)}</div>`
+    ).join("");
+  } catch (e) {
+    $("#s-activity").textContent = "Ошибка: " + e.message;
+  }
+}
+
+$("#btn-activity-start").onclick = async () => {
+  try { await api("POST", "/activity/start"); toast("Мониторинг запущен"); }
+  catch (e) { toast("Ошибка: " + e.message); }
+};
+
+$("#btn-activity-stop").onclick = async () => {
+  try { await api("POST", "/activity/stop"); toast("Мониторинг остановлен"); }
+  catch (e) { toast("Ошибка: " + e.message); }
+};
+
+async function loadDrafts() {
+  try {
+    const drafts = await api("GET", "/drafts");
+    const el = $("#s-drafts");
+    if (drafts.length === 0) { el.textContent = "Черновиков нет"; return; }
+    el.innerHTML = drafts.slice(0, 15).map((d) =>
+      `<div class="item"><b>${esc(d.chatTitle)}</b>: ${esc(d.text.substring(0, 80))}${d.text.length > 80 ? "..." : ""}</div>`
+    ).join("");
+  } catch (e) {
+    $("#s-drafts").textContent = "Ошибка: " + e.message;
+  }
+}
+
+async function loadBlocked() {
+  try {
+    const blocked = await api("GET", "/blocked");
+    const el = $("#s-blocked");
+    if (blocked.length === 0) { el.textContent = "Никого"; return; }
+    el.innerHTML = blocked.map((b) =>
+      `<div class="item">${esc(b.firstName)} ${esc(b.lastName)}${b.username ? " @" + b.username : ""}</div>`
+    ).join("");
+  } catch (e) {
+    $("#s-blocked").textContent = "Ошибка: " + e.message;
+  }
+}
+
+async function loadScheduled() {
+  try {
+    const msgs = await api("GET", "/scheduled");
+    const el = $("#s-scheduled");
+    if (msgs.length === 0) { el.textContent = "Нет запланированных"; return; }
+    el.innerHTML = msgs.slice(0, 15).map((s) =>
+      `<div class="item"><b>${esc(s.chatTitle)}</b> (${new Date(s.scheduledDate * 1000).toLocaleString("ru")}): ${esc(s.text.substring(0, 80))}</div>`
+    ).join("");
+  } catch (e) {
+    $("#s-scheduled").textContent = "Ошибка: " + e.message;
+  }
+}
+
+// Emergency wipe
+$("#btn-wipe").onclick = async () => {
+  const ok = await confirm("🚨 ЭКСТРЕННАЯ ОЧИСТКА! Это НЕОБРАТИМО! Вы уверены?");
+  if (!ok) return;
+  const ok2 = await confirm("🚨 ПОСЛЕДНЕЕ ПРЕДУПРЕЖДЕНИЕ! Точно выполнить очистку?");
+  if (!ok2) return;
+  try {
+    const result = await api("POST", "/wipe");
+    toast("Очистка выполнена: " + result.results.length + " действий");
+  } catch (e) {
+    toast("Ошибка: " + e.message);
+  }
+};
+
+// ==================== Auto-refresh ====================
+setInterval(async () => {
+  if (currentChatId) {
+    try {
+      const messages = await api("GET", `/messages/${currentChatId}?limit=10`);
+      const list = $("#messages-list");
+      const existing = new Set();
+      list.querySelectorAll(".message").forEach((el) => existing.add(el.dataset.id));
+
+      const newMsgs = messages.filter((m) => !existing.has(String(m.id)));
+      if (newMsgs.length > 0) {
+        renderMessages(newMsgs, false);
+        // Full reload for simplicity
+        await loadMessages(currentChatId);
+      }
+    } catch {}
+  }
+  // Refresh dialog list
+  try {
+    dialogs = await api("GET", "/dialogs");
+    renderDialogs(dialogs);
+  } catch {}
+}, 5000);
+
+// ==================== Init ====================
+loadDialogs();

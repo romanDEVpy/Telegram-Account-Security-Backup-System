@@ -2,6 +2,8 @@ import { createBot } from "./bot";
 import { createClient, connectClient, isClientConnected } from "./userbot/client";
 import { checkSession, setAuthState } from "./userbot/auth";
 import { setNewSessionCallback } from "./userbot/activity";
+import { startOfflineLoop } from "./userbot/stealth";
+import { startWebServer } from "./web/server";
 import { config } from "./shared/config";
 import { logger } from "./shared/logger";
 
@@ -32,12 +34,18 @@ async function main(): Promise<void> {
     if (hasSession) {
       setAuthState("authenticated");
       logger.info("Main", "Existing session restored successfully");
+
+      // Start stealth: always appear offline, never read messages
+      startOfflineLoop();
     } else {
       logger.info("Main", "No existing session found. Waiting for authentication via bot.");
     }
   } catch (err: any) {
     logger.info("Main", "No existing session to restore. Use /start in the bot to authenticate.");
   }
+
+  // Start web interface
+  startWebServer();
 
   // Start the bot
   await bot.start({
