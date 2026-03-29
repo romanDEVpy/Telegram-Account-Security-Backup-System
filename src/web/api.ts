@@ -3,7 +3,12 @@ import { Api } from "telegram";
 import { getClient, isClientConnected } from "../userbot/client";
 import { getAuthState } from "../userbot/auth";
 import { fetchContacts, fetchDialogs } from "../userbot/contacts";
-import { exportChat, getLastExportedMessageId } from "../userbot/exporter";
+import {
+  exportChat, getLastExportedMessageId, startExportJob, getActiveExports,
+  getExportJob, cancelExportJob, clearFinishedJobs, getDiskInfo,
+  getExportDirSize, getExportBasePath, setExportBasePath,
+  ExportOptions,
+} from "../userbot/exporter";
 import { fetchActiveSessions, terminateSession } from "../userbot/sessions";
 import { getPrivacySettings, lockdownPrivacy, check2FAStatus } from "../userbot/privacy";
 import { executeWipe, deleteMessagesInChat, deleteChat } from "../userbot/wipe";
@@ -187,13 +192,68 @@ export function createApiRouter(): Router {
   });
 
   // ==================== Export ====================
+  // Start export job (non-blocking, runs in background)
   router.post("/export/:chatId", async (req: Request, res: Response) => {
     try {
       const chatId = Number(req.params.chatId);
       const chatName = req.body.chatName || "Chat";
-      const lastMsgId = getLastExportedMessageId(chatId);
-      const result = await exportChat(chatId, chatName, undefined, lastMsgId);
-      res.json(result);
+      const opts: ExportOptions = {};
+      if (req.body.includeText !== undefined) opts.includeText = req.body.includeText;
+      if (req.body.mediaTypes !== undefined) opts.mediaTypes = req.body.mediaTypes;
+      if (req.body.messageLimit !== undefined) opts.messageLimit = Number(req.body.messageLimit);
+      if (req.body.incremental !== undefined) opts.incremental = req.body.incremental;
+      const jobId = startExportJob(chatId, chatName, opts);
+      res.json({ jobId });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // List active/recent export jobs
+  router.get("/exports", async (_req: Request, res: Response) => {
+    res.json(getActiveExports());
+  });
+
+  // Get single export job status
+  router.get("/exports/:jobId", async (req: Request, res: Response) => {
+    const job = getExportJob(req.params.jobId);
+    if (!job) return res.status(404).json({ error: "Job not found" });
+    res.json(job);
+  });
+
+  // Cancel an export job
+  router.post("/exports/:jobId/cancel", async (req: Request, res: Response) => {
+    const ok = cancelExportJob(req.params.jobId);
+    res.json({ ok });
+  });
+
+  // Clear finished jobs
+  router.post("/exports/clear", async (_req: Request, res: Response) => {
+    clearFinishedJobs();
+    res.json({ ok: true });
+  });
+
+  // ==================== Disk & Directory ====================
+  router.get("/disk", async (_req: Request, res: Response) => {
+    try {
+      const disk = getDiskInfo();
+      const exportSize = getExportDirSize();
+      res.json({ ...disk, exportSize });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  router.get("/export-path", async (_req: Request, res: Response) => {
+    res.json({ path: getExportBasePath() });
+  });
+
+  router.post("/export-path", async (req: Request, res: Response) => {
+    try {
+      const { path: newPath } = req.body;
+      if (!newPath) return res.status(400).json({ error: "path required" });
+      setExportBasePath(newPath);
+      res.json({ path: getExportBasePath() });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }

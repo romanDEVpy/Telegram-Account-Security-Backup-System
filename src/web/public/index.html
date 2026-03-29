@@ -56,6 +56,19 @@
         </div>
         <div id="settings-content">
           <div class="settings-section">
+            <h3>💾 Хранилище</h3>
+            <div id="s-disk"></div>
+            <div class="export-path-row">
+              <input type="text" id="input-export-path" placeholder="Путь экспорта">
+              <button class="action-btn" id="btn-change-path">Изменить</button>
+            </div>
+          </div>
+          <div class="settings-section">
+            <h3>📦 Активные экспорты</h3>
+            <div id="s-exports"></div>
+            <button class="action-btn" id="btn-clear-exports" style="margin-top:8px">🗑 Очистить завершённые</button>
+          </div>
+          <div class="settings-section">
             <h3>🔐 Статус системы</h3>
             <div id="s-status"></div>
           </div>
@@ -111,6 +124,31 @@
           <button class="action-btn danger-btn" id="confirm-yes">Да</button>
           <button class="action-btn" id="confirm-no">Отмена</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Export modal -->
+  <div id="export-overlay" class="hidden">
+    <div id="export-dialog">
+      <h3>📦 Экспорт чата: <span id="export-chat-name"></span></h3>
+      <div class="export-options">
+        <label><input type="checkbox" id="exp-text" checked> Текст сообщений</label>
+        <label><input type="checkbox" id="exp-photo" checked> 📷 Фото</label>
+        <label><input type="checkbox" id="exp-video" checked> 🎬 Видео</label>
+        <label><input type="checkbox" id="exp-voice" checked> 🎤 Голосовые</label>
+        <label><input type="checkbox" id="exp-videonote" checked> 📹 Кружки</label>
+        <label><input type="checkbox" id="exp-document" checked> 📎 Документы</label>
+        <label><input type="checkbox" id="exp-sticker" checked> 🏷 Стикеры</label>
+        <label><input type="checkbox" id="exp-incremental"> Инкрементальный (только новые)</label>
+        <div class="export-limit-row">
+          <label>Лимит сообщений (0 = все):</label>
+          <input type="number" id="exp-limit" value="0" min="0">
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="action-btn" id="btn-export-start">▶ Запустить экспорт</button>
+        <button class="action-btn" id="btn-export-cancel">Отмена</button>
       </div>
     </div>
   </div>

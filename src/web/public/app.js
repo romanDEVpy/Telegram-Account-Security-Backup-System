@@ -323,19 +323,60 @@ $$(".ctx-item").forEach((el) => {
   };
 });
 
-// ==================== Chat Actions ====================
-$("#btn-export").onclick = async () => {
+// ==================== Export Modal ====================
+let exportChatId = null;
+let exportChatName = "";
+
+$("#btn-export").onclick = () => {
   if (!currentChatId) return;
-  const ok = await confirm(`Экспортировать чат "${currentChatTitle}"?`);
-  if (!ok) return;
-  toast("Экспорт начат...");
+  exportChatId = currentChatId;
+  exportChatName = currentChatTitle;
+  $("#export-chat-name").textContent = currentChatTitle;
+  // Reset defaults
+  $("#exp-text").checked = true;
+  $("#exp-photo").checked = true;
+  $("#exp-video").checked = true;
+  $("#exp-voice").checked = true;
+  $("#exp-videonote").checked = true;
+  $("#exp-document").checked = true;
+  $("#exp-sticker").checked = true;
+  $("#exp-incremental").checked = false;
+  $("#exp-limit").value = "0";
+  $("#export-overlay").classList.remove("hidden");
+};
+
+$("#btn-export-cancel").onclick = () => {
+  $("#export-overlay").classList.add("hidden");
+};
+
+$("#btn-export-start").onclick = async () => {
+  const mediaTypes = [];
+  if ($("#exp-photo").checked) mediaTypes.push("photo");
+  if ($("#exp-video").checked) mediaTypes.push("video");
+  if ($("#exp-voice").checked) mediaTypes.push("voice");
+  if ($("#exp-videonote").checked) mediaTypes.push("videoNote");
+  if ($("#exp-document").checked) mediaTypes.push("document");
+  if ($("#exp-sticker").checked) mediaTypes.push("sticker");
+
+  const opts = {
+    chatName: exportChatName,
+    includeText: $("#exp-text").checked,
+    mediaTypes,
+    messageLimit: Number($("#exp-limit").value) || 0,
+    incremental: $("#exp-incremental").checked,
+  };
+
+  $("#export-overlay").classList.add("hidden");
+
   try {
-    const result = await api("POST", `/export/${currentChatId}`, { chatName: currentChatTitle });
-    toast(`Экспорт завершён: ${result.messageCount} сообщений, ${result.mediaCount} медиа`);
+    const result = await api("POST", `/export/${exportChatId}`, opts);
+    toast(`Экспорт запущен (ID: ${result.jobId})`);
   } catch (e) {
-    toast("Ошибка экспорта: " + e.message);
+    toast("Ошибка: " + e.message);
   }
 };
+
+// ==================== Chat Actions ====================
 
 $("#btn-delete-my").onclick = async () => {
   if (!currentChatId) return;
@@ -383,6 +424,8 @@ $("#settings-overlay").onclick = (e) => {
 };
 
 async function loadAllSettings() {
+  loadDiskInfo();
+  loadExportJobs();
   loadStatus();
   loadSessions();
   loadPrivacy();
@@ -573,6 +616,124 @@ $("#btn-wipe").onclick = async () => {
     toast("Ошибка: " + e.message);
   }
 };
+
+// ==================== Disk Info ====================
+function formatBytes(bytes) {
+  if (bytes === 0) return "0 B";
+  const k = 1024;
+  const sizes = ["B", "KB", "MB", "GB", "TB"];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return (bytes / Math.pow(k, i)).toFixed(1) + " " + sizes[i];
+}
+
+async function loadDiskInfo() {
+  try {
+    const d = await api("GET", "/disk");
+    const pct = d.total > 0 ? ((d.used / d.total) * 100).toFixed(1) : 0;
+    const barClass = pct > 90 ? "danger" : pct > 70 ? "warn" : "ok";
+    $("#s-disk").innerHTML = `
+      <div class="disk-stats">
+        Свободно: <b>${formatBytes(d.free)}</b> из ${formatBytes(d.total)} (${pct}% занято)
+      </div>
+      <div class="disk-bar">
+        <div class="disk-bar-fill ${barClass}" style="width:${pct}%"></div>
+      </div>
+      <div class="disk-stats">
+        Папка экспорта: <b>${formatBytes(d.exportSize)}</b>
+      </div>
+      <div class="disk-stats" style="margin-top:4px;font-size:12px;color:var(--text-secondary)">
+        ${esc(d.path)}
+      </div>
+    `;
+    $("#input-export-path").value = d.path;
+  } catch (e) {
+    $("#s-disk").textContent = "Ошибка: " + e.message;
+  }
+}
+
+$("#btn-change-path").onclick = async () => {
+  const newPath = $("#input-export-path").value.trim();
+  if (!newPath) return;
+  try {
+    await api("POST", "/export-path", { path: newPath });
+    toast("Путь экспорта изменён");
+    loadDiskInfo();
+  } catch (e) {
+    toast("Ошибка: " + e.message);
+  }
+};
+
+// ==================== Export Jobs ====================
+async function loadExportJobs() {
+  try {
+    const jobs = await api("GET", "/exports");
+    const el = $("#s-exports");
+    if (jobs.length === 0) {
+      el.textContent = "Нет активных экспортов";
+      return;
+    }
+    el.innerHTML = "";
+    for (const j of jobs) {
+      const div = document.createElement("div");
+      div.className = "export-job";
+      const statusClass = j.status;
+      const statusText = j.status === "running" ? "⏳ Выполняется" :
+                         j.status === "completed" ? "✅ Завершён" : "❌ Ошибка";
+      let html = `
+        <div>
+          <span class="job-name">${esc(j.chatName)}</span>
+          <span class="job-status ${statusClass}">${statusText}</span>
+          ${j.status === "running" ? `<button class="btn-cancel-job" data-job="${j.id}">Отмена</button>` : ""}
+        </div>
+        <div style="font-size:12px;color:var(--text-secondary);margin-top:4px">
+          Сообщений: ${j.current} | Медиа: ${j.mediaDownloaded}
+          ${j.options.messageLimit > 0 ? ` | Лимит: ${j.options.messageLimit}` : ""}
+        </div>
+      `;
+      if (j.status === "running") {
+        html += `<div class="job-progress"><div class="job-progress-bar" style="width:100%;animation:pulse 1.5s infinite"></div></div>`;
+      }
+      if (j.error) {
+        html += `<div style="color:var(--danger);font-size:12px;margin-top:4px">${esc(j.error)}</div>`;
+      }
+      div.innerHTML = html;
+
+      const cancelBtn = div.querySelector(".btn-cancel-job");
+      if (cancelBtn) {
+        cancelBtn.onclick = async () => {
+          try {
+            await api("POST", `/exports/${j.id}/cancel`);
+            toast("Экспорт отменён");
+            loadExportJobs();
+          } catch (e) {
+            toast("Ошибка: " + e.message);
+          }
+        };
+      }
+      el.appendChild(div);
+    }
+  } catch (e) {
+    $("#s-exports").textContent = "Ошибка: " + e.message;
+  }
+}
+
+$("#btn-clear-exports").onclick = async () => {
+  try {
+    await api("POST", "/exports/clear");
+    toast("Завершённые экспорты очищены");
+    loadExportJobs();
+  } catch (e) {
+    toast("Ошибка: " + e.message);
+  }
+};
+
+// Auto-refresh export jobs when settings open
+setInterval(() => {
+  if (!$("#settings-overlay").classList.contains("hidden")) {
+    loadExportJobs();
+    loadDiskInfo();
+  }
+}, 3000);
 
 // ==================== Auto-refresh ====================
 setInterval(async () => {

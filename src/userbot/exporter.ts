@@ -15,14 +15,103 @@ const MEDIA_FOLDERS = {
   sticker: "stickers",
 } as const;
 
-interface ExportProgress {
-  total: number;
-  current: number;
-  chatName: string;
+// ==================== Export Options ====================
+export interface ExportOptions {
+  /** Export text messages to chat.json / chat_readable.txt */
+  includeText?: boolean;
+  /** Which media types to download (empty = none, undefined = all) */
+  mediaTypes?: string[];
+  /** Max number of messages to export (0 = all) */
+  messageLimit?: number;
+  /** Incremental: only export since last export */
+  incremental?: boolean;
 }
 
-type ProgressCallback = (progress: ExportProgress) => void;
+const DEFAULT_OPTIONS: Required<ExportOptions> = {
+  includeText: true,
+  mediaTypes: ["photo", "video", "voice", "videoNote", "document", "sticker"],
+  messageLimit: 0,
+  incremental: false,
+};
 
+// ==================== Active Export Jobs ====================
+export interface ExportJob {
+  id: string;
+  chatId: number;
+  chatName: string;
+  status: "running" | "completed" | "error";
+  current: number;
+  mediaDownloaded: number;
+  startedAt: string;
+  finishedAt: string | null;
+  error: string | null;
+  options: ExportOptions;
+}
+
+const activeJobs = new Map<string, ExportJob>();
+let jobCounter = 0;
+
+export function getActiveExports(): ExportJob[] {
+  return Array.from(activeJobs.values());
+}
+
+export function getExportJob(jobId: string): ExportJob | undefined {
+  return activeJobs.get(jobId);
+}
+
+export function clearFinishedJobs(): void {
+  for (const [id, job] of activeJobs) {
+    if (job.status !== "running") activeJobs.delete(id);
+  }
+}
+
+// ==================== Disk & Directory ====================
+export function getExportBasePath(): string {
+  return config.exportBasePath;
+}
+
+export function setExportBasePath(newPath: string): void {
+  const resolved = path.resolve(newPath);
+  fs.mkdirSync(resolved, { recursive: true });
+  (config as any).exportBasePath = resolved;
+}
+
+export function getDiskInfo(): { free: number; total: number; used: number; path: string } {
+  const exportPath = config.exportBasePath;
+  try {
+    const stats = fs.statfsSync(exportPath);
+    const total = stats.bsize * stats.blocks;
+    const free = stats.bsize * stats.bavail;
+    return { free, total, used: total - free, path: exportPath };
+  } catch {
+    // statfsSync may not exist on all Node versions; fallback
+    return { free: 0, total: 0, used: 0, path: exportPath };
+  }
+}
+
+export function getExportDirSize(): number {
+  const exportPath = config.exportBasePath;
+  if (!fs.existsSync(exportPath)) return 0;
+  return dirSize(exportPath);
+}
+
+function dirSize(dir: string): number {
+  let size = 0;
+  try {
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        size += dirSize(full);
+      } else {
+        size += fs.statSync(full).size;
+      }
+    }
+  } catch {}
+  return size;
+}
+
+// ==================== Helpers ====================
 function sanitizeName(name: string): string {
   return name.replace(/[^\w\s-]/g, "").replace(/\s+/g, "_").substring(0, 50);
 }
@@ -48,7 +137,6 @@ function getMediaType(message: Api.Message): string | null {
 function getMediaFilename(message: Api.Message, mediaType: string): string {
   const ts = new Date(message.date * 1000).toISOString().replace(/[:.]/g, "-");
   let originalName = "";
-
   if (message.media instanceof Api.MessageMediaDocument) {
     const doc = message.media.document;
     if (doc instanceof Api.Document) {
@@ -59,77 +147,120 @@ function getMediaFilename(message: Api.Message, mediaType: string): string {
       }
     }
   }
-
   const extensions: Record<string, string> = {
-    voice: ".ogg",
-    videoNote: ".mp4",
-    photo: ".jpg",
-    video: ".mp4",
-    document: "",
-    sticker: ".webp",
+    voice: ".ogg", videoNote: ".mp4", photo: ".jpg",
+    video: ".mp4", document: "", sticker: ".webp",
   };
-
   const ext = originalName ? "" : (extensions[mediaType] || "");
   return `${ts}${originalName}${ext}`;
 }
 
-export async function exportChat(
+async function downloadWithRetry(client: any, message: Api.Message, retries = 3): Promise<Buffer | null> {
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      return await client.downloadMedia(message) as Buffer;
+    } catch (err: any) {
+      if (attempt === retries) {
+        logger.warn("Exporter", `Download failed after ${retries} attempts`, err.message);
+        return null;
+      }
+      await new Promise((r) => setTimeout(r, Math.pow(2, attempt) * 1000));
+    }
+  }
+  return null;
+}
+
+// ==================== Main Export (with job tracking) ====================
+export function startExportJob(
   chatId: number,
   chatName: string,
-  onProgress?: ProgressCallback,
-  sinceMessageId?: number
-): Promise<ChatExportInfo> {
-  const client = getClient();
-  const safeName = sanitizeName(chatName);
-  const chatDir = path.join(config.exportBasePath, `${safeName}_${chatId}`);
+  opts?: ExportOptions
+): string {
+  const jobId = `export_${++jobCounter}_${Date.now()}`;
+  const options = { ...DEFAULT_OPTIONS, ...opts };
 
-  // Create directory structure
+  const job: ExportJob = {
+    id: jobId,
+    chatId,
+    chatName,
+    status: "running",
+    current: 0,
+    mediaDownloaded: 0,
+    startedAt: new Date().toISOString(),
+    finishedAt: null,
+    error: null,
+    options,
+  };
+
+  activeJobs.set(jobId, job);
+
+  // Run in background (non-blocking)
+  runExport(job).catch((err) => {
+    job.status = "error";
+    job.error = err.message;
+    job.finishedAt = new Date().toISOString();
+    logger.error("Exporter", `Job ${jobId} failed`, err.message);
+  });
+
+  return jobId;
+}
+
+async function runExport(job: ExportJob): Promise<void> {
+  const client = getClient();
+  const opts = job.options as Required<ExportOptions>;
+  const safeName = sanitizeName(job.chatName);
+  const chatDir = path.join(config.exportBasePath, `${safeName}_${job.chatId}`);
+
   fs.mkdirSync(chatDir, { recursive: true });
-  for (const folder of Object.values(MEDIA_FOLDERS)) {
-    fs.mkdirSync(path.join(chatDir, folder), { recursive: true });
+  if (opts.mediaTypes.length > 0) {
+    for (const folder of Object.values(MEDIA_FOLDERS)) {
+      fs.mkdirSync(path.join(chatDir, folder), { recursive: true });
+    }
   }
 
   const messages: ChatMessage[] = [];
   let mediaCount = 0;
-  let totalMessages = 0;
   let lastMsgId = 0;
 
-  const iterParams: any = { entity: chatId, reverse: true, waitTime: 2 };
-  if (sinceMessageId) {
-    iterParams.minId = sinceMessageId;
+  const iterParams: any = { entity: job.chatId, reverse: true, waitTime: 2 };
+  if (opts.incremental) {
+    const lastExported = getLastExportedMessageId(job.chatId);
+    if (lastExported) iterParams.minId = lastExported;
   }
 
-  logger.info("Exporter", `Starting export for chat: ${chatName} (${chatId})`);
+  logger.info("Exporter", `Job ${job.id}: starting export for ${job.chatName}`);
 
-  for await (const message of client.iterMessages(chatId, iterParams)) {
+  for await (const message of client.iterMessages(job.chatId, iterParams)) {
     if (!(message instanceof Api.Message)) continue;
+    if (job.status !== "running") break; // allow cancellation
 
-    totalMessages++;
+    job.current++;
     if (message.id > lastMsgId) lastMsgId = message.id;
 
+    // Check message limit
+    if (opts.messageLimit > 0 && job.current > opts.messageLimit) break;
+
+    // Resolve sender
     let senderName = "Unknown";
     try {
       if (message.senderId) {
         const sender = await message.getSender();
         if (sender && "firstName" in sender) {
-          senderName = [sender.firstName, sender.lastName].filter(Boolean).join(" ");
+          senderName = [sender.firstName, (sender as any).lastName].filter(Boolean).join(" ");
         } else if (sender && "title" in sender) {
           senderName = (sender as any).title || "Unknown";
         }
       }
-    } catch {
-      // Sender lookup can fail for deleted accounts
-    }
+    } catch {}
 
     let forwardFrom: string | null = null;
-    if (message.fwdFrom) {
-      forwardFrom = message.fwdFrom.fromName || "Unknown";
-    }
+    if (message.fwdFrom) forwardFrom = message.fwdFrom.fromName || "Unknown";
 
     const mediaType = getMediaType(message);
     let mediaFile: string | null = null;
 
-    if (mediaType) {
+    // Download media if type is in the allowed list
+    if (mediaType && opts.mediaTypes.includes(mediaType)) {
       try {
         const folderKey = mediaType as keyof typeof MEDIA_FOLDERS;
         const folder = MEDIA_FOLDERS[folderKey] || "documents";
@@ -141,62 +272,58 @@ export async function exportChat(
           fs.writeFileSync(filePath, buffer);
           mediaFile = path.join(folder, filename);
           mediaCount++;
+          job.mediaDownloaded = mediaCount;
         }
       } catch (err: any) {
-        logger.warn("Exporter", `Failed to download media for msg ${message.id}`, err.message);
+        logger.warn("Exporter", `Job ${job.id}: media download failed msg ${message.id}`, err.message);
       }
     }
 
-    messages.push({
-      id: message.id,
-      senderId: message.senderId ? Number(message.senderId) : null,
-      senderName,
-      date: message.date,
-      text: message.text || "",
-      replyToMsgId: message.replyTo?.replyToMsgId || null,
-      forwardFrom,
-      mediaType,
-      mediaFile,
-    });
-
-    if (onProgress) {
-      onProgress({ total: totalMessages, current: totalMessages, chatName });
+    if (opts.includeText) {
+      messages.push({
+        id: message.id,
+        senderId: message.senderId ? Number(message.senderId) : null,
+        senderName,
+        date: message.date,
+        text: message.text || "",
+        replyToMsgId: message.replyTo?.replyToMsgId || null,
+        forwardFrom,
+        mediaType,
+        mediaFile,
+      });
     }
   }
 
-  // Write chat.json
-  fs.writeFileSync(path.join(chatDir, "chat.json"), JSON.stringify(messages, null, 2));
+  // Write files
+  if (opts.includeText && messages.length > 0) {
+    fs.writeFileSync(path.join(chatDir, "chat.json"), JSON.stringify(messages, null, 2));
+    const readableLines = messages.map((m) => {
+      const date = new Date(m.date * 1000).toISOString();
+      const media = m.mediaType ? ` [${m.mediaType}: ${m.mediaFile}]` : "";
+      const reply = m.replyToMsgId ? ` (reply to #${m.replyToMsgId})` : "";
+      const fwd = m.forwardFrom ? ` (fwd from ${m.forwardFrom})` : "";
+      return `[${date}] ${m.senderName}${reply}${fwd}: ${m.text}${media}`;
+    });
+    fs.writeFileSync(path.join(chatDir, "chat_readable.txt"), readableLines.join("\n"));
+  }
 
-  // Write human-readable transcript
-  const readableLines = messages.map((m) => {
-    const date = new Date(m.date * 1000).toISOString();
-    const media = m.mediaType ? ` [${m.mediaType}: ${m.mediaFile}]` : "";
-    const reply = m.replyToMsgId ? ` (reply to #${m.replyToMsgId})` : "";
-    const fwd = m.forwardFrom ? ` (fwd from ${m.forwardFrom})` : "";
-    return `[${date}] ${m.senderName}${reply}${fwd}: ${m.text}${media}`;
-  });
-  fs.writeFileSync(path.join(chatDir, "chat_readable.txt"), readableLines.join("\n"));
-
+  // Update metadata
   const exportInfo: ChatExportInfo = {
-    chatId,
-    chatName,
-    messageCount: totalMessages,
+    chatId: job.chatId,
+    chatName: job.chatName,
+    messageCount: job.current,
     mediaCount,
     exportedAt: new Date().toISOString(),
     lastMessageId: lastMsgId,
   };
 
-  // Update or create metadata
   const metadataPath = path.join(config.exportBasePath, "export_metadata.json");
   let metadata: ExportMetadata;
   if (fs.existsSync(metadataPath)) {
     metadata = JSON.parse(fs.readFileSync(metadataPath, "utf-8"));
-    const idx = metadata.chats.findIndex((c) => c.chatId === chatId);
-    if (idx >= 0) {
-      metadata.chats[idx] = exportInfo;
-    } else {
-      metadata.chats.push(exportInfo);
-    }
+    const idx = metadata.chats.findIndex((c) => c.chatId === job.chatId);
+    if (idx >= 0) metadata.chats[idx] = exportInfo;
+    else metadata.chats.push(exportInfo);
   } else {
     metadata = {
       exportDate: new Date().toISOString(),
@@ -208,25 +335,43 @@ export async function exportChat(
   metadata.exportDate = new Date().toISOString();
   fs.writeFileSync(metadataPath, JSON.stringify(metadata, null, 2));
 
-  logger.info("Exporter", `Export complete: ${totalMessages} messages, ${mediaCount} media files`);
-  return exportInfo;
+  job.status = "completed";
+  job.finishedAt = new Date().toISOString();
+  logger.info("Exporter", `Job ${job.id} complete: ${job.current} msgs, ${mediaCount} media`);
 }
 
-async function downloadWithRetry(client: any, message: Api.Message, retries = 3): Promise<Buffer | null> {
-  for (let attempt = 1; attempt <= retries; attempt++) {
-    try {
-      const buffer = await client.downloadMedia(message);
-      return buffer as Buffer;
-    } catch (err: any) {
-      if (attempt === retries) {
-        logger.warn("Exporter", `Download failed after ${retries} attempts`, err.message);
-        return null;
+// Legacy wrapper for bot handlers
+export async function exportChat(
+  chatId: number,
+  chatName: string,
+  onProgress?: (p: { total: number; current: number; chatName: string }) => void,
+  sinceMessageId?: number
+): Promise<ChatExportInfo> {
+  const jobId = startExportJob(chatId, chatName, {
+    incremental: !!sinceMessageId,
+  });
+
+  // Wait for completion
+  return new Promise((resolve, reject) => {
+    const check = setInterval(() => {
+      const job = getExportJob(jobId);
+      if (!job) { clearInterval(check); reject(new Error("Job not found")); return; }
+      if (onProgress) onProgress({ total: job.current, current: job.current, chatName });
+      if (job.status === "completed") {
+        clearInterval(check);
+        resolve({
+          chatId, chatName,
+          messageCount: job.current,
+          mediaCount: job.mediaDownloaded,
+          exportedAt: job.finishedAt || new Date().toISOString(),
+          lastMessageId: 0,
+        });
+      } else if (job.status === "error") {
+        clearInterval(check);
+        reject(new Error(job.error || "Export failed"));
       }
-      const delay = Math.pow(2, attempt) * 1000;
-      await new Promise((r) => setTimeout(r, delay));
-    }
-  }
-  return null;
+    }, 500);
+  });
 }
 
 export function getLastExportedMessageId(chatId: number): number | undefined {
@@ -235,4 +380,13 @@ export function getLastExportedMessageId(chatId: number): number | undefined {
   const metadata: ExportMetadata = JSON.parse(fs.readFileSync(metadataPath, "utf-8"));
   const chat = metadata.chats.find((c) => c.chatId === chatId);
   return chat?.lastMessageId;
+}
+
+export function cancelExportJob(jobId: string): boolean {
+  const job = activeJobs.get(jobId);
+  if (!job || job.status !== "running") return false;
+  job.status = "error";
+  job.error = "Cancelled";
+  job.finishedAt = new Date().toISOString();
+  return true;
 }
