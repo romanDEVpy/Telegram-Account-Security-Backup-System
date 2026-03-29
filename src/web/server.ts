@@ -1,4 +1,4 @@
-import express from "express";
+import express, { Request, Response } from "express";
 import path from "path";
 import { config } from "../shared/config";
 import { logger } from "../shared/logger";
@@ -13,7 +13,7 @@ export function startWebServer(): void {
   app.use("/api", createApiRouter());
 
   // SPA fallback
-  app.get("*", (_req, res) => {
+  app.get("*", (_req: Request, res: Response) => {
     res.sendFile(path.join(__dirname, "public", "index.html"));
   });
 
