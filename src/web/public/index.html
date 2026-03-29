@@ -14,6 +14,9 @@
         <button id="btn-settings" class="icon-btn" title="Настройки">☰</button>
         <input type="text" id="search-input" placeholder="Поиск...">
       </div>
+      <div id="folder-tabs">
+        <div class="folder-tab active" data-folder="all">Все</div>
+      </div>
       <div id="chat-list"></div>
     </aside>
 
@@ -31,10 +34,16 @@
             <div id="chat-header-status"></div>
           </div>
           <div id="chat-header-actions">
+            <button class="icon-btn" id="btn-pinned" title="Закреплённые">📌</button>
             <button class="icon-btn" id="btn-export" title="Экспорт чата">📦</button>
             <button class="icon-btn" id="btn-delete-my" title="Удалить мои сообщения">🗑</button>
             <button class="icon-btn" id="btn-delete-chat" title="Удалить чат">💣</button>
           </div>
+        </div>
+        <!-- Pinned messages bar -->
+        <div id="pinned-bar" class="hidden">
+          <div id="pinned-content"></div>
+          <button class="icon-btn" id="btn-close-pinned" title="Закрыть">✕</button>
         </div>
         <div id="messages-container">
           <div id="messages-list"></div>
@@ -56,54 +65,74 @@
         </div>
         <div id="settings-content">
           <div class="settings-section">
-            <h3>💾 Хранилище</h3>
-            <div id="s-disk"></div>
-            <div class="export-path-row">
-              <input type="text" id="input-export-path" placeholder="Путь экспорта">
-              <button class="action-btn" id="btn-change-path">Изменить</button>
+            <h3 class="collapsible" data-target="s-disk-wrap">💾 Хранилище</h3>
+            <div id="s-disk-wrap">
+              <div id="s-disk"></div>
+              <div class="export-path-row">
+                <input type="text" id="input-export-path" placeholder="Путь экспорта">
+                <button class="action-btn" id="btn-change-path">Изменить</button>
+              </div>
             </div>
           </div>
           <div class="settings-section">
-            <h3>📦 Активные экспорты</h3>
-            <div id="s-exports"></div>
-            <button class="action-btn" id="btn-clear-exports" style="margin-top:8px">🗑 Очистить завершённые</button>
-          </div>
-          <div class="settings-section">
-            <h3>🔐 Статус системы</h3>
-            <div id="s-status"></div>
-          </div>
-          <div class="settings-section">
-            <h3>📱 Активные сессии</h3>
-            <div id="s-sessions"></div>
-          </div>
-          <div class="settings-section">
-            <h3>🔒 Приватность</h3>
-            <div id="s-privacy"></div>
-            <button class="action-btn" id="btn-lockdown">🔒 Максимальная приватность</button>
-          </div>
-          <div class="settings-section">
-            <h3>🎁 Подарки</h3>
-            <div id="s-gifts"></div>
-          </div>
-          <div class="settings-section">
-            <h3>📊 Активность</h3>
-            <div id="s-activity"></div>
-            <div class="btn-row">
-              <button class="action-btn" id="btn-activity-start">▶ Мониторинг</button>
-              <button class="action-btn" id="btn-activity-stop">⏹ Стоп</button>
+            <h3 class="collapsible" data-target="s-exports-wrap">📦 Активные экспорты</h3>
+            <div id="s-exports-wrap">
+              <div id="s-exports"></div>
+              <button class="action-btn" id="btn-clear-exports" style="margin-top:8px">🗑 Очистить завершённые</button>
             </div>
           </div>
           <div class="settings-section">
-            <h3>📝 Черновики</h3>
-            <div id="s-drafts"></div>
+            <h3 class="collapsible" data-target="s-status-wrap">🔐 Статус системы</h3>
+            <div id="s-status-wrap">
+              <div id="s-status"></div>
+            </div>
           </div>
           <div class="settings-section">
-            <h3>🚫 Заблокированные</h3>
-            <div id="s-blocked"></div>
+            <h3 class="collapsible" data-target="s-sessions-wrap">📱 Активные сессии</h3>
+            <div id="s-sessions-wrap">
+              <div id="s-sessions"></div>
+            </div>
           </div>
           <div class="settings-section">
-            <h3>⏰ Запланированные</h3>
-            <div id="s-scheduled"></div>
+            <h3 class="collapsible" data-target="s-privacy-wrap">🔒 Приватность</h3>
+            <div id="s-privacy-wrap">
+              <div id="s-privacy"></div>
+              <button class="action-btn" id="btn-lockdown">🔒 Максимальная приватность</button>
+            </div>
+          </div>
+          <div class="settings-section">
+            <h3 class="collapsible collapsed" data-target="s-gifts-wrap">🎁 Подарки</h3>
+            <div id="s-gifts-wrap" class="collapsed-content">
+              <div id="s-gifts"></div>
+            </div>
+          </div>
+          <div class="settings-section">
+            <h3 class="collapsible collapsed" data-target="s-activity-wrap">📊 Активность</h3>
+            <div id="s-activity-wrap" class="collapsed-content">
+              <div id="s-activity"></div>
+              <div class="btn-row">
+                <button class="action-btn" id="btn-activity-start">▶ Мониторинг</button>
+                <button class="action-btn" id="btn-activity-stop">⏹ Стоп</button>
+              </div>
+            </div>
+          </div>
+          <div class="settings-section">
+            <h3 class="collapsible collapsed" data-target="s-drafts-wrap">📝 Черновики</h3>
+            <div id="s-drafts-wrap" class="collapsed-content">
+              <div id="s-drafts"></div>
+            </div>
+          </div>
+          <div class="settings-section">
+            <h3 class="collapsible collapsed" data-target="s-blocked-wrap">🚫 Заблокированные</h3>
+            <div id="s-blocked-wrap" class="collapsed-content">
+              <div id="s-blocked"></div>
+            </div>
+          </div>
+          <div class="settings-section">
+            <h3 class="collapsible collapsed" data-target="s-scheduled-wrap">⏰ Запланированные</h3>
+            <div id="s-scheduled-wrap" class="collapsed-content">
+              <div id="s-scheduled"></div>
+            </div>
           </div>
           <div class="settings-section danger">
             <h3>🚨 Экстренная очистка</h3>

@@ -54,6 +54,33 @@ body {
   outline: none;
 }
 #search-input::placeholder { color: var(--text-secondary); }
+
+/* Folder tabs */
+#folder-tabs {
+  display: flex;
+  overflow-x: auto;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: none;
+  gap: 0;
+  flex-shrink: 0;
+}
+#folder-tabs::-webkit-scrollbar { display: none; }
+.folder-tab {
+  padding: 10px 16px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+  transition: color 0.15s, border-color 0.15s;
+  flex-shrink: 0;
+}
+.folder-tab:hover { color: var(--text-primary); }
+.folder-tab.active {
+  color: var(--text-link);
+  border-bottom-color: var(--text-link);
+}
 #chat-list {
   flex: 1;
   overflow-y: auto;
@@ -365,6 +392,83 @@ body {
 .danger-btn { background: var(--danger); }
 .btn-row { display: flex; gap: 8px; margin-top: 8px; }
 .settings-section.danger { background: rgba(224,84,84,0.05); }
+
+/* Collapsible sections */
+.collapsible {
+  cursor: pointer;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.collapsible::after {
+  content: "▾";
+  font-size: 12px;
+  color: var(--text-secondary);
+  transition: transform 0.2s;
+}
+.collapsible.collapsed::after {
+  transform: rotate(-90deg);
+}
+.collapsed-content {
+  display: none;
+}
+
+/* Pinned messages bar */
+#pinned-bar {
+  display: flex;
+  align-items: center;
+  padding: 8px 16px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
+  gap: 8px;
+  cursor: pointer;
+}
+#pinned-bar::before {
+  content: "📌";
+  flex-shrink: 0;
+}
+#pinned-content {
+  flex: 1;
+  font-size: 13px;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#pinned-content .pinned-label {
+  font-size: 12px;
+  color: var(--text-link);
+  font-weight: 600;
+}
+#pinned-content .pinned-text {
+  color: var(--text-secondary);
+  margin-left: 6px;
+}
+
+/* Pinned messages dropdown */
+#pinned-list {
+  max-height: 300px;
+  overflow-y: auto;
+}
+.pinned-msg-item {
+  padding: 8px 16px;
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.1s;
+}
+.pinned-msg-item:hover { background: var(--bg-hover); }
+.pinned-msg-item .pinned-msg-sender {
+  font-weight: 600;
+  color: var(--text-link);
+  font-size: 12px;
+}
+.pinned-msg-item .pinned-msg-text {
+  margin-top: 2px;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
 
 /* Icon button */
 .icon-btn {

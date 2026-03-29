@@ -4,6 +4,9 @@ let currentChatTitle = "";
 let dialogs = [];
 let oldestLoadedMsgId = 0;
 let replyToId = null;
+let folders = [];
+let currentFolderId = "all";
+let folderDialogIds = {}; // folderId -> [chatId, ...]
 
 // ==================== Helpers ====================
 const $ = (sel) => document.querySelector(sel);
@@ -69,11 +72,59 @@ function initials(name) {
   return (name[0] || "?").toUpperCase();
 }
 
+// ==================== Folders ====================
+async function loadFolders() {
+  try {
+    folders = await api("GET", "/folders");
+    renderFolderTabs();
+  } catch {
+    // Folders not supported or not available
+  }
+}
+
+function renderFolderTabs() {
+  const el = $("#folder-tabs");
+  el.innerHTML = '<div class="folder-tab active" data-folder="all">Все</div>';
+  for (const f of folders) {
+    const tab = document.createElement("div");
+    tab.className = "folder-tab" + (currentFolderId === String(f.id) ? " active" : "");
+    tab.dataset.folder = String(f.id);
+    tab.textContent = (f.emoticon ? f.emoticon + " " : "") + f.title;
+    el.appendChild(tab);
+  }
+  // Click handlers
+  el.querySelectorAll(".folder-tab").forEach((tab) => {
+    tab.onclick = async () => {
+      currentFolderId = tab.dataset.folder;
+      el.querySelectorAll(".folder-tab").forEach((t) => t.classList.remove("active"));
+      tab.classList.add("active");
+      await applyFolderFilter();
+    };
+  });
+}
+
+async function applyFolderFilter() {
+  if (currentFolderId === "all") {
+    renderDialogs(dialogs);
+    return;
+  }
+  const fId = Number(currentFolderId);
+  if (!folderDialogIds[fId]) {
+    try {
+      folderDialogIds[fId] = await api("GET", `/folders/${fId}/dialogs`);
+    } catch {
+      folderDialogIds[fId] = [];
+    }
+  }
+  const ids = new Set(folderDialogIds[fId]);
+  renderDialogs(dialogs.filter((d) => ids.has(d.id)));
+}
+
 // ==================== Chat List ====================
 async function loadDialogs() {
   try {
     dialogs = await api("GET", "/dialogs");
-    renderDialogs(dialogs);
+    await applyFolderFilter();
   } catch (e) {
     toast("Ошибка загрузки чатов: " + e.message);
   }
@@ -149,6 +200,9 @@ async function openChat(chatId, title, dialogInfo) {
   $$(".chat-item").forEach((el) => {
     el.classList.toggle("active", Number(el.dataset.id) === chatId);
   });
+
+  // Load pinned messages
+  loadPinnedMessages(chatId);
 
   // Load messages
   await loadMessages(chatId);
@@ -755,9 +809,125 @@ setInterval(async () => {
   // Refresh dialog list
   try {
     dialogs = await api("GET", "/dialogs");
-    renderDialogs(dialogs);
+    await applyFolderFilter();
   } catch {}
 }, 5000);
 
+// ==================== Pinned Messages ====================
+let pinnedMessages = [];
+let pinnedExpanded = false;
+
+async function loadPinnedMessages(chatId) {
+  pinnedMessages = [];
+  pinnedExpanded = false;
+  $("#pinned-bar").classList.add("hidden");
+
+  try {
+    pinnedMessages = await api("GET", `/pinned/${chatId}`);
+    if (pinnedMessages.length > 0) {
+      const last = pinnedMessages[0];
+      $("#pinned-content").innerHTML = `
+        <span class="pinned-label">Закреплено (${pinnedMessages.length})</span>
+        <span class="pinned-text">${esc(last.text.substring(0, 80))}${last.text.length > 80 ? "..." : ""}</span>
+      `;
+      $("#pinned-bar").classList.remove("hidden");
+    }
+  } catch {
+    // No pinned or error — hide bar
+  }
+}
+
+// Click on pinned bar — toggle expanded list
+$("#pinned-bar").onclick = (e) => {
+  if (e.target.id === "btn-close-pinned" || e.target.closest("#btn-close-pinned")) return;
+  pinnedExpanded = !pinnedExpanded;
+  if (pinnedExpanded && pinnedMessages.length > 0) {
+    let html = '<div id="pinned-list">';
+    for (const p of pinnedMessages) {
+      html += `
+        <div class="pinned-msg-item" data-msg-id="${p.id}">
+          <div class="pinned-msg-sender">${esc(p.senderName || "Unknown")} · ${formatFullTime(p.date)}</div>
+          <div class="pinned-msg-text">${esc(p.text.substring(0, 200))}${p.text.length > 200 ? "..." : ""}</div>
+        </div>
+      `;
+    }
+    html += "</div>";
+    $("#pinned-content").innerHTML = html;
+
+    // Click on a pinned message — scroll to it in chat
+    $$("#pinned-list .pinned-msg-item").forEach((el) => {
+      el.onclick = (ev) => {
+        ev.stopPropagation();
+        const msgId = el.dataset.msgId;
+        const target = $(`.message[data-id="${msgId}"]`);
+        if (target) {
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+          target.classList.add("selected");
+          setTimeout(() => target.classList.remove("selected"), 2000);
+        }
+        pinnedExpanded = false;
+        // Restore compact view
+        const last = pinnedMessages[0];
+        $("#pinned-content").innerHTML = `
+          <span class="pinned-label">Закреплено (${pinnedMessages.length})</span>
+          <span class="pinned-text">${esc(last.text.substring(0, 80))}</span>
+        `;
+      };
+    });
+  } else {
+    // Collapse back
+    const last = pinnedMessages[0];
+    if (last) {
+      $("#pinned-content").innerHTML = `
+        <span class="pinned-label">Закреплено (${pinnedMessages.length})</span>
+        <span class="pinned-text">${esc(last.text.substring(0, 80))}</span>
+      `;
+    }
+  }
+};
+
+$("#btn-close-pinned").onclick = (e) => {
+  e.stopPropagation();
+  $("#pinned-bar").classList.add("hidden");
+};
+
+// Pinned button in header
+$("#btn-pinned").onclick = () => {
+  if (pinnedMessages.length === 0) {
+    toast("Нет закреплённых сообщений");
+    return;
+  }
+  // Toggle pinned bar
+  const bar = $("#pinned-bar");
+  if (bar.classList.contains("hidden")) {
+    const last = pinnedMessages[0];
+    $("#pinned-content").innerHTML = `
+      <span class="pinned-label">Закреплено (${pinnedMessages.length})</span>
+      <span class="pinned-text">${esc(last.text.substring(0, 80))}</span>
+    `;
+    bar.classList.remove("hidden");
+  } else {
+    bar.classList.add("hidden");
+  }
+};
+
+// ==================== Collapsible Sections ====================
+document.addEventListener("click", (e) => {
+  const h3 = e.target.closest(".collapsible");
+  if (!h3) return;
+  const targetId = h3.dataset.target;
+  if (!targetId) return;
+  const content = document.getElementById(targetId);
+  if (!content) return;
+
+  h3.classList.toggle("collapsed");
+  if (h3.classList.contains("collapsed")) {
+    content.classList.add("collapsed-content");
+  } else {
+    content.classList.remove("collapsed-content");
+  }
+});
+
 // ==================== Init ====================
+loadFolders();
 loadDialogs();

@@ -398,5 +398,98 @@ export function createApiRouter(): Router {
     catch (err: any) { res.status(500).json({ error: err.message }); }
   });
 
+  // ==================== Folders ====================
+  router.get("/folders", async (_req: Request, res: Response) => {
+    try {
+      const client = getClient();
+      const result = await client.invoke(new Api.messages.GetDialogFilters());
+      const filters = (result as any).filters || result;
+      const folders: { id: number; title: string; emoticon: string }[] = [];
+      for (const f of filters) {
+        if (f.className === "DialogFilter" || f.className === "DialogFilterChatlist") {
+          folders.push({
+            id: f.id,
+            title: f.title,
+            emoticon: f.emoticon || "",
+          });
+        }
+      }
+      res.json(folders);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Get dialog IDs for a specific folder
+  router.get("/folders/:id/dialogs", async (req: Request, res: Response) => {
+    try {
+      const folderId = Number(req.params.id);
+      const client = getClient();
+      const result = await client.invoke(new Api.messages.GetDialogFilters());
+      const filters = (result as any).filters || result;
+      const filter = filters.find((f: any) => f.id === folderId);
+      if (!filter) return res.status(404).json({ error: "Folder not found" });
+
+      const peerIds: number[] = [];
+      const includePeers = filter.includePeers || [];
+      for (const p of includePeers) {
+        if (p instanceof Api.InputPeerUser) peerIds.push(Number(p.userId));
+        else if (p instanceof Api.InputPeerChat) peerIds.push(Number(p.chatId));
+        else if (p instanceof Api.InputPeerChannel) peerIds.push(Number(p.channelId));
+      }
+      res.json(peerIds);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // ==================== Pinned Messages ====================
+  router.get("/pinned/:chatId", async (req: Request, res: Response) => {
+    try {
+      const chatId = Number(req.params.chatId);
+      const client = getClient();
+      const entity = await client.getEntity(chatId);
+
+      const result = await client.invoke(new Api.messages.Search({
+        peer: entity,
+        q: "",
+        filter: new Api.InputMessagesFilterPinned(),
+        minDate: 0,
+        maxDate: 0,
+        offsetId: 0,
+        addOffset: 0,
+        limit: 50,
+        maxId: 0,
+        minId: 0,
+        hash: BigInt(0) as any,
+      }));
+
+      const pinned: any[] = [];
+      const messages = ("messages" in result) ? result.messages : [];
+      for (const m of messages) {
+        if (m instanceof Api.Message) {
+          let senderName = "";
+          try {
+            if (m.senderId) {
+              const sender = await m.getSender();
+              if (sender && "firstName" in sender) {
+                senderName = [(sender as any).firstName, (sender as any).lastName].filter(Boolean).join(" ");
+              }
+            }
+          } catch {}
+          pinned.push({
+            id: m.id,
+            text: m.text || "",
+            date: m.date,
+            senderName,
+          });
+        }
+      }
+      res.json(pinned);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   return router;
 }
