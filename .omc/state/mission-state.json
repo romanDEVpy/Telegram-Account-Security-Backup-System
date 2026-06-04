@@ -1,0 +1,79 @@
+{
+  "updatedAt": "2026-03-30T14:36:53.903Z",
+  "missions": [
+    {
+      "id": "session:5bfd52e3-fa78-40ac-b1bd-5368c4c184ea:none",
+      "source": "session",
+      "name": "none",
+      "objective": "Session mission",
+      "createdAt": "2026-03-30T13:57:37.093Z",
+      "updatedAt": "2026-03-30T14:36:53.903Z",
+      "status": "done",
+      "workerCount": 2,
+      "taskCounts": {
+        "total": 2,
+        "pending": 0,
+        "blocked": 0,
+        "inProgress": 0,
+        "completed": 2,
+        "failed": 0
+      },
+      "agents": [
+        {
+          "name": "Explore:aacaa32",
+          "role": "Explore",
+          "ownership": "aacaa329856d819ea",
+          "status": "done",
+          "currentStep": null,
+          "latestUpdate": "completed",
+          "completedSummary": null,
+          "updatedAt": "2026-03-30T13:59:12.827Z"
+        },
+        {
+          "name": "Explore:a678adb",
+          "role": "Explore",
+          "ownership": "a678adb2c58a36cdd",
+          "status": "done",
+          "currentStep": null,
+          "latestUpdate": "completed",
+          "completedSummary": null,
+          "updatedAt": "2026-03-30T14:36:53.903Z"
+        }
+      ],
+      "timeline": [
+        {
+          "id": "session-start:aacaa329856d819ea:2026-03-30T13:57:37.093Z",
+          "at": "2026-03-30T13:57:37.093Z",
+          "kind": "update",
+          "agent": "Explore:aacaa32",
+          "detail": "started Explore:aacaa32",
+          "sourceKey": "session-start:aacaa329856d819ea"
+        },
+        {
+          "id": "session-stop:aacaa329856d819ea:2026-03-30T13:59:12.827Z",
+          "at": "2026-03-30T13:59:12.827Z",
+          "kind": "completion",
+          "agent": "Explore:aacaa32",
+          "detail": "completed",
+          "sourceKey": "session-stop:aacaa329856d819ea"
+        },
+        {
+          "id": "session-start:a678adb2c58a36cdd:2026-03-30T14:35:19.059Z",
+          "at": "2026-03-30T14:35:19.059Z",
+          "kind": "update",
+          "agent": "Explore:a678adb",
+          "detail": "started Explore:a678adb",
+          "sourceKey": "session-start:a678adb2c58a36cdd"
+        },
+        {
+          "id": "session-stop:a678adb2c58a36cdd:2026-03-30T14:36:53.903Z",
+          "at": "2026-03-30T14:36:53.903Z",
+          "kind": "completion",
+          "agent": "Explore:a678adb",
+          "detail": "completed",
+          "sourceKey": "session-stop:a678adb2c58a36cdd"
+        }
+      ]
+    }
+  ]
+}

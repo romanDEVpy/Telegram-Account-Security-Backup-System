@@ -19,8 +19,8 @@ let offlineInterval: ReturnType<typeof setInterval> | null = null;
 export function startOfflineLoop(): void {
   if (offlineInterval) return;
   setOffline();
-  // Re-set offline every 30 seconds
-  offlineInterval = setInterval(setOffline, 30000);
+  // Re-set offline every 5 minutes (reduced from 30s to avoid excessive API calls)
+  offlineInterval = setInterval(setOffline, 5 * 60 * 1000);
   logger.info("Stealth", "Offline loop started");
 }
 

@@ -1,5 +1,6 @@
 import { Api } from "telegram";
 import fs from "fs";
+import fsp from "fs/promises";
 import path from "path";
 import { getClient } from "./client";
 import { config } from "../shared/config";
@@ -15,15 +16,14 @@ const MEDIA_FOLDERS = {
   sticker: "stickers",
 } as const;
 
+/** Concurrent download batch size */
+const DOWNLOAD_CONCURRENCY = 5;
+
 // ==================== Export Options ====================
 export interface ExportOptions {
-  /** Export text messages to chat.json / chat_readable.txt */
   includeText?: boolean;
-  /** Which media types to download (empty = none, undefined = all) */
   mediaTypes?: string[];
-  /** Max number of messages to export (0 = all) */
   messageLimit?: number;
-  /** Incremental: only export since last export */
   incremental?: boolean;
 }
 
@@ -41,11 +41,14 @@ export interface ExportJob {
   chatName: string;
   status: "running" | "completed" | "error";
   current: number;
+  total: number;
   mediaDownloaded: number;
+  mediaQueued: number;
   startedAt: string;
   finishedAt: string | null;
   error: string | null;
   options: ExportOptions;
+  speed: number; // messages per second
 }
 
 const activeJobs = new Map<string, ExportJob>();
@@ -84,7 +87,6 @@ export function getDiskInfo(): { free: number; total: number; used: number; path
     const free = stats.bsize * stats.bavail;
     return { free, total, used: total - free, path: exportPath };
   } catch {
-    // statfsSync may not exist on all Node versions; fallback
     return { free: 0, total: 0, used: 0, path: exportPath };
   }
 }
@@ -164,10 +166,57 @@ async function downloadWithRetry(client: any, message: Api.Message, retries = 3)
         logger.warn("Exporter", `Download failed after ${retries} attempts`, err.message);
         return null;
       }
-      await new Promise((r) => setTimeout(r, Math.pow(2, attempt) * 1000));
+      await new Promise((r) => setTimeout(r, 1000 * attempt)); // Linear backoff
     }
   }
   return null;
+}
+
+/** Run tasks in batches with concurrency limit */
+async function batchConcurrent<T>(
+  items: T[],
+  concurrency: number,
+  fn: (item: T) => Promise<void>
+): Promise<void> {
+  let i = 0;
+  async function next(): Promise<void> {
+    while (i < items.length) {
+      const item = items[i++];
+      await fn(item);
+    }
+  }
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, () => next());
+  await Promise.all(workers);
+}
+
+// ==================== Metadata cache ====================
+let metadataCache: ExportMetadata | null = null;
+let metadataCacheTime = 0;
+
+function loadMetadata(): ExportMetadata | null {
+  const metadataPath = path.join(config.exportBasePath, "export_metadata.json");
+  if (!fs.existsSync(metadataPath)) return null;
+  // Cache for 5 seconds
+  if (metadataCache && Date.now() - metadataCacheTime < 5000) return metadataCache;
+  try {
+    metadataCache = JSON.parse(fs.readFileSync(metadataPath, "utf-8"));
+    metadataCacheTime = Date.now();
+    return metadataCache;
+  } catch {
+    return null;
+  }
+}
+
+function invalidateMetadataCache(): void {
+  metadataCache = null;
+  metadataCacheTime = 0;
+}
+
+// ==================== Disk space check ====================
+function checkDiskSpace(minFreeBytes = 100 * 1024 * 1024): boolean {
+  const disk = getDiskInfo();
+  if (disk.free === 0) return true; // Can't determine, proceed
+  return disk.free > minFreeBytes;
 }
 
 // ==================== Main Export (with job tracking) ====================
@@ -185,16 +234,18 @@ export function startExportJob(
     chatName,
     status: "running",
     current: 0,
+    total: 0,
     mediaDownloaded: 0,
+    mediaQueued: 0,
     startedAt: new Date().toISOString(),
     finishedAt: null,
     error: null,
     options,
+    speed: 0,
   };
 
   activeJobs.set(jobId, job);
 
-  // Run in background (non-blocking)
   runExport(job).catch((err) => {
     job.status = "error";
     job.error = err.message;
@@ -205,22 +256,54 @@ export function startExportJob(
   return jobId;
 }
 
+interface MediaTask {
+  message: Api.Message;
+  mediaType: string;
+  chatDir: string;
+}
+
 async function runExport(job: ExportJob): Promise<void> {
+  // Check disk space before starting
+  if (!checkDiskSpace()) {
+    throw new Error("Insufficient disk space (< 100MB free)");
+  }
+
   const client = getClient();
   const opts = job.options as Required<ExportOptions>;
   const safeName = sanitizeName(job.chatName);
   const chatDir = path.join(config.exportBasePath, `${safeName}_${job.chatId}`);
+  const startTime = Date.now();
 
-  fs.mkdirSync(chatDir, { recursive: true });
+  await fsp.mkdir(chatDir, { recursive: true });
+
+  // Only create folders for requested media types
   if (opts.mediaTypes.length > 0) {
-    for (const folder of Object.values(MEDIA_FOLDERS)) {
-      fs.mkdirSync(path.join(chatDir, folder), { recursive: true });
+    const neededFolders = new Set<string>();
+    for (const mt of opts.mediaTypes) {
+      const folder = MEDIA_FOLDERS[mt as keyof typeof MEDIA_FOLDERS];
+      if (folder) neededFolders.add(folder);
     }
+    await Promise.all(
+      [...neededFolders].map((f) => fsp.mkdir(path.join(chatDir, f), { recursive: true }))
+    );
   }
 
-  const messages: ChatMessage[] = [];
+  // Stream messages to disk instead of accumulating all in memory
+  const jsonPath = path.join(chatDir, "chat.json");
+  const readablePath = path.join(chatDir, "chat_readable.txt");
+  let jsonStream: fs.WriteStream | null = null;
+  let readableStream: fs.WriteStream | null = null;
+  let messageCount = 0;
+
+  if (opts.includeText) {
+    jsonStream = fs.createWriteStream(jsonPath);
+    readableStream = fs.createWriteStream(readablePath);
+    jsonStream.write("[\n");
+  }
+
   let mediaCount = 0;
   let lastMsgId = 0;
+  const mediaTasks: MediaTask[] = [];
 
   const iterParams: any = { entity: job.chatId, reverse: true, waitTime: 2 };
   if (opts.incremental) {
@@ -230,25 +313,36 @@ async function runExport(job: ExportJob): Promise<void> {
 
   logger.info("Exporter", `Job ${job.id}: starting export for ${job.chatName}`);
 
+  // Batch sender resolution: cache senders
+  const senderCache = new Map<string, string>();
+
   for await (const message of client.iterMessages(job.chatId, iterParams)) {
     if (!(message instanceof Api.Message)) continue;
-    if (job.status !== "running") break; // allow cancellation
+    if (job.status !== "running") break;
 
     job.current++;
     if (message.id > lastMsgId) lastMsgId = message.id;
-
-    // Check message limit
     if (opts.messageLimit > 0 && job.current > opts.messageLimit) break;
 
-    // Resolve sender
+    // Update speed
+    const elapsed = (Date.now() - startTime) / 1000;
+    if (elapsed > 0) job.speed = Math.round(job.current / elapsed);
+
+    // Resolve sender with cache
     let senderName = "Unknown";
     try {
       if (message.senderId) {
-        const sender = await message.getSender();
-        if (sender && "firstName" in sender) {
-          senderName = [sender.firstName, (sender as any).lastName].filter(Boolean).join(" ");
-        } else if (sender && "title" in sender) {
-          senderName = (sender as any).title || "Unknown";
+        const senderKey = message.senderId.toString();
+        if (senderCache.has(senderKey)) {
+          senderName = senderCache.get(senderKey)!;
+        } else {
+          const sender = await message.getSender();
+          if (sender && "firstName" in sender) {
+            senderName = [sender.firstName, (sender as any).lastName].filter(Boolean).join(" ");
+          } else if (sender && "title" in sender) {
+            senderName = (sender as any).title || "Unknown";
+          }
+          senderCache.set(senderKey, senderName);
         }
       }
     } catch {}
@@ -259,28 +353,19 @@ async function runExport(job: ExportJob): Promise<void> {
     const mediaType = getMediaType(message);
     let mediaFile: string | null = null;
 
-    // Download media if type is in the allowed list
+    // Queue media download instead of blocking
     if (mediaType && opts.mediaTypes.includes(mediaType)) {
-      try {
-        const folderKey = mediaType as keyof typeof MEDIA_FOLDERS;
-        const folder = MEDIA_FOLDERS[folderKey] || "documents";
-        const filename = getMediaFilename(message, mediaType);
-        const filePath = path.join(chatDir, folder, filename);
-
-        const buffer = await downloadWithRetry(client, message);
-        if (buffer) {
-          fs.writeFileSync(filePath, buffer);
-          mediaFile = path.join(folder, filename);
-          mediaCount++;
-          job.mediaDownloaded = mediaCount;
-        }
-      } catch (err: any) {
-        logger.warn("Exporter", `Job ${job.id}: media download failed msg ${message.id}`, err.message);
-      }
+      const folderKey = mediaType as keyof typeof MEDIA_FOLDERS;
+      const folder = MEDIA_FOLDERS[folderKey] || "documents";
+      const filename = getMediaFilename(message, mediaType);
+      mediaFile = path.join(folder, filename);
+      mediaTasks.push({ message, mediaType, chatDir });
+      job.mediaQueued++;
     }
 
-    if (opts.includeText) {
-      messages.push({
+    // Stream message to disk immediately
+    if (opts.includeText && jsonStream && readableStream) {
+      const msg: ChatMessage = {
         id: message.id,
         senderId: message.senderId ? Number(message.senderId) : null,
         senderName,
@@ -290,21 +375,66 @@ async function runExport(job: ExportJob): Promise<void> {
         forwardFrom,
         mediaType,
         mediaFile,
-      });
+      };
+
+      const prefix = messageCount > 0 ? ",\n" : "";
+      jsonStream.write(prefix + JSON.stringify(msg));
+      messageCount++;
+
+      const date = new Date(msg.date * 1000).toISOString();
+      const media = msg.mediaType ? ` [${msg.mediaType}: ${msg.mediaFile}]` : "";
+      const reply = msg.replyToMsgId ? ` (reply to #${msg.replyToMsgId})` : "";
+      const fwd = msg.forwardFrom ? ` (fwd from ${msg.forwardFrom})` : "";
+      readableStream.write(`[${date}] ${msg.senderName}${reply}${fwd}: ${msg.text}${media}\n`);
+    }
+
+    // Periodic disk check every 500 messages
+    if (job.current % 500 === 0 && !checkDiskSpace(50 * 1024 * 1024)) {
+      job.status = "error";
+      job.error = "Disk space low, export paused";
+      break;
     }
   }
 
-  // Write files
-  if (opts.includeText && messages.length > 0) {
-    fs.writeFileSync(path.join(chatDir, "chat.json"), JSON.stringify(messages, null, 2));
-    const readableLines = messages.map((m) => {
-      const date = new Date(m.date * 1000).toISOString();
-      const media = m.mediaType ? ` [${m.mediaType}: ${m.mediaFile}]` : "";
-      const reply = m.replyToMsgId ? ` (reply to #${m.replyToMsgId})` : "";
-      const fwd = m.forwardFrom ? ` (fwd from ${m.forwardFrom})` : "";
-      return `[${date}] ${m.senderName}${reply}${fwd}: ${m.text}${media}`;
+  // Close JSON array
+  if (jsonStream) {
+    jsonStream.write("\n]");
+    await new Promise<void>((resolve) => jsonStream!.end(resolve));
+  }
+  if (readableStream) {
+    await new Promise<void>((resolve) => readableStream!.end(resolve));
+  }
+
+  // Download media in parallel batches
+  if (mediaTasks.length > 0 && job.status === "running") {
+    logger.info("Exporter", `Job ${job.id}: downloading ${mediaTasks.length} media files (${DOWNLOAD_CONCURRENCY} concurrent)`);
+
+    await batchConcurrent(mediaTasks, DOWNLOAD_CONCURRENCY, async (task) => {
+      if (job.status !== "running") return;
+      try {
+        const folderKey = task.mediaType as keyof typeof MEDIA_FOLDERS;
+        const folder = MEDIA_FOLDERS[folderKey] || "documents";
+        const filename = getMediaFilename(task.message, task.mediaType);
+        const filePath = path.join(task.chatDir, folder, filename);
+
+        // Skip if already downloaded
+        try {
+          await fsp.access(filePath);
+          mediaCount++;
+          job.mediaDownloaded = mediaCount;
+          return; // File exists, skip
+        } catch {} // File doesn't exist, continue
+
+        const buffer = await downloadWithRetry(client, task.message);
+        if (buffer) {
+          await fsp.writeFile(filePath, buffer);
+          mediaCount++;
+          job.mediaDownloaded = mediaCount;
+        }
+      } catch (err: any) {
+        logger.warn("Exporter", `Job ${job.id}: media download failed msg ${task.message.id}`, err.message);
+      }
     });
-    fs.writeFileSync(path.join(chatDir, "chat_readable.txt"), readableLines.join("\n"));
   }
 
   // Update metadata
@@ -318,9 +448,8 @@ async function runExport(job: ExportJob): Promise<void> {
   };
 
   const metadataPath = path.join(config.exportBasePath, "export_metadata.json");
-  let metadata: ExportMetadata;
-  if (fs.existsSync(metadataPath)) {
-    metadata = JSON.parse(fs.readFileSync(metadataPath, "utf-8"));
+  let metadata = loadMetadata();
+  if (metadata) {
     const idx = metadata.chats.findIndex((c) => c.chatId === job.chatId);
     if (idx >= 0) metadata.chats[idx] = exportInfo;
     else metadata.chats.push(exportInfo);
@@ -333,11 +462,15 @@ async function runExport(job: ExportJob): Promise<void> {
     };
   }
   metadata.exportDate = new Date().toISOString();
-  fs.writeFileSync(metadataPath, JSON.stringify(metadata, null, 2));
+  await fsp.writeFile(metadataPath, JSON.stringify(metadata, null, 2));
+  invalidateMetadataCache();
 
-  job.status = "completed";
-  job.finishedAt = new Date().toISOString();
-  logger.info("Exporter", `Job ${job.id} complete: ${job.current} msgs, ${mediaCount} media`);
+  if (job.status === "running") {
+    job.status = "completed";
+    job.finishedAt = new Date().toISOString();
+    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+    logger.info("Exporter", `Job ${job.id} complete: ${job.current} msgs, ${mediaCount} media in ${elapsed}s`);
+  }
 }
 
 // Legacy wrapper for bot handlers
@@ -351,7 +484,6 @@ export async function exportChat(
     incremental: !!sinceMessageId,
   });
 
-  // Wait for completion
   return new Promise((resolve, reject) => {
     const check = setInterval(() => {
       const job = getExportJob(jobId);
@@ -370,14 +502,13 @@ export async function exportChat(
         clearInterval(check);
         reject(new Error(job.error || "Export failed"));
       }
-    }, 500);
+    }, 1000); // Check every 1s instead of 500ms
   });
 }
 
 export function getLastExportedMessageId(chatId: number): number | undefined {
-  const metadataPath = path.join(config.exportBasePath, "export_metadata.json");
-  if (!fs.existsSync(metadataPath)) return undefined;
-  const metadata: ExportMetadata = JSON.parse(fs.readFileSync(metadataPath, "utf-8"));
+  const metadata = loadMetadata();
+  if (!metadata) return undefined;
   const chat = metadata.chats.find((c) => c.chatId === chatId);
   return chat?.lastMessageId;
 }

@@ -7,40 +7,91 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <canvas id="particle-canvas"></canvas>
   <div id="app">
     <!-- Sidebar: chat list -->
     <aside id="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-icon">🛡</div>
+        <span class="brand-text">Security Panel</span>
+      </div>
+      <!-- Account Switcher -->
+      <div id="account-switcher">
+        <div id="active-account" title="Сменить аккаунт">
+          <span id="active-account-dot" class="status-dot"></span>
+          <span id="active-account-label">Primary</span>
+          <span class="account-arrow">▾</span>
+        </div>
+        <div id="account-dropdown" class="hidden">
+          <div id="account-list"></div>
+          <div class="account-dropdown-actions">
+            <button class="account-add-btn" id="btn-open-add-account">+ Добавить аккаунт</button>
+          </div>
+        </div>
+      </div>
       <div class="sidebar-header">
         <button id="btn-settings" class="icon-btn" title="Настройки">☰</button>
-        <input type="text" id="search-input" placeholder="Поиск...">
+        <input type="text" id="search-input" placeholder="Поиск... (Ctrl+K)">
+        <button id="btn-sort" class="icon-btn" title="Сортировка">⇅</button>
+      </div>
+      <div id="sort-dropdown" class="hidden">
+        <div class="sort-option active" data-sort="date">🕐 По дате</div>
+        <div class="sort-option" data-sort="name">🔤 По имени</div>
+        <div class="sort-option" data-sort="unread">🔴 По непрочитанным</div>
       </div>
       <div id="folder-tabs">
         <div class="folder-tab active" data-folder="all">Все</div>
       </div>
       <div id="chat-list"></div>
+      <div id="sidebar-resize"></div>
     </aside>
 
     <!-- Main: messages -->
     <main id="main">
       <div id="empty-state">
-        <div class="empty-icon">💬</div>
-        <div>Выберите чат</div>
+        <div class="empty-shield">
+          <div class="shield-glow"></div>
+          <svg viewBox="0 0 100 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="shieldGrad" x1="10" y1="10" x2="90" y2="110" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#5288c1"/>
+                <stop offset="50%" stop-color="#6ab2f2"/>
+                <stop offset="100%" stop-color="#8b5cf6"/>
+              </linearGradient>
+            </defs>
+            <path d="M50 5 L90 25 L90 60 C90 85 70 105 50 115 C30 105 10 85 10 60 L10 25 Z"
+                  fill="url(#shieldGrad)" opacity="0.2" stroke="url(#shieldGrad)" stroke-width="2"/>
+            <path d="M38 58 L48 68 L65 48" stroke="#6ab2f2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+              <animate attributeName="stroke-dasharray" from="0 50" to="50 0" dur="1.5s" fill="freeze"/>
+            </path>
+          </svg>
+        </div>
+        <div class="empty-title">Выберите чат</div>
+        <div class="empty-subtitle">Выберите диалог из списка слева для просмотра сообщений</div>
       </div>
 
       <div id="chat-view" class="hidden">
         <div id="chat-header">
-          <div id="chat-header-info">
+          <div id="chat-header-info" style="cursor:pointer" title="Информация о чате">
             <div id="chat-header-name"></div>
             <div id="chat-header-status"></div>
           </div>
           <div id="chat-header-actions">
+            <button class="icon-btn" id="btn-multi-select" title="Выбрать сообщения">☑</button>
             <button class="icon-btn" id="btn-pinned" title="Закреплённые">📌</button>
+            <button class="icon-btn" id="btn-chat-info" title="Информация">ℹ</button>
             <button class="icon-btn" id="btn-export" title="Экспорт чата">📦</button>
             <button class="icon-btn" id="btn-delete-my" title="Удалить мои сообщения">🗑</button>
             <button class="icon-btn" id="btn-delete-chat" title="Удалить чат">💣</button>
           </div>
         </div>
-        <!-- Pinned messages bar -->
+        <div id="multi-select-bar">
+          <span id="multi-select-count">0 выбрано</span>
+          <div style="display:flex;gap:8px">
+            <button id="btn-multi-delete">🗑 Удалить</button>
+            <button id="btn-multi-cancel">✕ Отмена</button>
+          </div>
+        </div>
         <div id="pinned-bar" class="hidden">
           <div id="pinned-content"></div>
           <button class="icon-btn" id="btn-close-pinned" title="Закрыть">✕</button>
@@ -49,96 +100,241 @@
           <div id="messages-list"></div>
           <button id="btn-load-more" class="hidden">Загрузить ещё</button>
         </div>
+        <button id="btn-scroll-bottom" title="Вниз">↓</button>
         <div id="message-input-area">
+          <button id="btn-emoji" class="icon-btn" title="Эмодзи" style="width:36px;height:36px;font-size:18px">😊</button>
           <textarea id="message-input" placeholder="Сообщение..." rows="1"></textarea>
+          <span id="char-counter"></span>
           <button id="btn-send">➤</button>
         </div>
+        <div id="emoji-picker" class="hidden">
+          <div class="emoji-search">
+            <input type="text" id="emoji-search-input" placeholder="Поиск эмодзи...">
+          </div>
+          <div class="emoji-tabs">
+            <div class="emoji-tab active" data-category="smileys" title="Смайлы">😊</div>
+            <div class="emoji-tab" data-category="gestures" title="Жесты">👋</div>
+            <div class="emoji-tab" data-category="hearts" title="Сердца">❤</div>
+            <div class="emoji-tab" data-category="animals" title="Животные">🐱</div>
+            <div class="emoji-tab" data-category="food" title="Еда">🍕</div>
+            <div class="emoji-tab" data-category="objects" title="Объекты">💡</div>
+            <div class="emoji-tab" data-category="symbols" title="Символы">✨</div>
+          </div>
+          <div class="emoji-grid" id="emoji-grid"></div>
+        </div>
+      </div>
+
+      <!-- Chat info panel -->
+      <div id="chat-info-panel">
+        <div class="info-panel-header">
+          <span>Информация</span>
+          <button class="icon-btn" id="btn-close-info" style="width:32px;height:32px;font-size:16px">✕</button>
+        </div>
+        <div class="info-panel-content" id="info-panel-content"></div>
       </div>
     </main>
 
-    <!-- Settings panel (overlay) -->
+    <!-- ==================== SETTINGS PANEL (MEGA OVERLAY) ==================== -->
     <div id="settings-overlay" class="hidden">
       <div id="settings-panel">
         <div class="settings-header">
           <button class="icon-btn" id="btn-close-settings">✕</button>
-          <span>Настройки</span>
+          <span>Панель управления</span>
+        </div>
+        <!-- Settings Tabs -->
+        <div id="settings-tabs">
+          <div class="settings-tab active" data-tab="status">📊 Статус</div>
+          <div class="settings-tab" data-tab="config">⚙️ Конфигурация</div>
+          <div class="settings-tab" data-tab="accounts">👥 Аккаунты</div>
+          <div class="settings-tab" data-tab="honeypot">🪤 Ловушки</div>
+          <div class="settings-tab" data-tab="sessions">📱 Сессии</div>
+          <div class="settings-tab" data-tab="privacy">🔒 Приватность</div>
+          <div class="settings-tab" data-tab="data">📦 Данные</div>
+          <div class="settings-tab" data-tab="ai">🧠 AI Анализ</div>
+          <div class="settings-tab" data-tab="emergency">🚨 Экстренная</div>
         </div>
         <div id="settings-content">
-          <div class="settings-section">
-            <h3 class="collapsible" data-target="s-disk-wrap">💾 Хранилище</h3>
-            <div id="s-disk-wrap">
+          <!-- TAB: Status -->
+          <div class="settings-tab-content active" data-tab="status">
+            <div class="settings-section">
+              <h3>🔐 Статус системы</h3>
+              <div id="s-status"></div>
+            </div>
+            <div class="settings-section">
+              <h3>💾 Хранилище</h3>
               <div id="s-disk"></div>
               <div class="export-path-row">
                 <input type="text" id="input-export-path" placeholder="Путь экспорта">
                 <button class="action-btn" id="btn-change-path">Изменить</button>
               </div>
             </div>
-          </div>
-          <div class="settings-section">
-            <h3 class="collapsible" data-target="s-exports-wrap">📦 Активные экспорты</h3>
-            <div id="s-exports-wrap">
+            <div class="settings-section">
+              <h3>📦 Активные экспорты</h3>
               <div id="s-exports"></div>
               <button class="action-btn" id="btn-clear-exports" style="margin-top:8px">🗑 Очистить завершённые</button>
             </div>
           </div>
-          <div class="settings-section">
-            <h3 class="collapsible" data-target="s-status-wrap">🔐 Статус системы</h3>
-            <div id="s-status-wrap">
-              <div id="s-status"></div>
+
+          <!-- TAB: Configuration (.env editor) -->
+          <div class="settings-tab-content" data-tab="config">
+            <div class="settings-section">
+              <h3>⚙️ Конфигурация (.env)</h3>
+              <p class="settings-hint">Изменения сохраняются в .env файл. Некоторые требуют перезапуска.</p>
+              <div id="config-categories"></div>
+              <div id="config-fields"></div>
+              <button class="action-btn" id="btn-save-config" style="margin-top:16px;width:100%">💾 Сохранить настройки</button>
+              <div id="config-save-status" class="hidden" style="margin-top:8px;font-size:13px;color:var(--green)"></div>
+            </div>
+            <div class="settings-section">
+              <h3>🥷 Пресеты маскировки</h3>
+              <p class="settings-hint">Быстрая смена внешнего вида сессии в Active Sessions</p>
+              <div id="stealth-presets"></div>
             </div>
           </div>
-          <div class="settings-section">
-            <h3 class="collapsible" data-target="s-sessions-wrap">📱 Активные сессии</h3>
-            <div id="s-sessions-wrap">
+
+          <!-- TAB: Accounts -->
+          <div class="settings-tab-content" data-tab="accounts">
+            <div class="settings-section">
+              <h3>👥 Управление аккаунтами</h3>
+              <p class="settings-hint">Все аккаунты используют общий API ID / API Hash из .env. Для добавления нужны только телефон и User ID.</p>
+              <div id="accounts-list"></div>
+              <button class="action-btn" id="btn-add-account" style="margin-top:12px;width:100%">+ Добавить аккаунт</button>
+            </div>
+            <!-- Add account form (hidden by default) -->
+            <div id="add-account-form" class="hidden">
+              <div class="settings-section">
+                <h3>Новый аккаунт</h3>
+                <div class="form-group">
+                  <label>Название</label>
+                  <input type="text" id="acc-label" placeholder="Например: Рабочий">
+                </div>
+                <div class="form-group">
+                  <label>Телефон *</label>
+                  <input type="text" id="acc-phone" placeholder="+79001234567">
+                </div>
+                <div class="form-group">
+                  <label>User ID *</label>
+                  <input type="number" id="acc-user-id" placeholder="123456789">
+                </div>
+                <div class="form-group">
+                  <label>Device Model</label>
+                  <input type="text" id="acc-device" placeholder="iPhone 15 Pro">
+                </div>
+                <p class="settings-hint" style="margin-top:0">API ID / Hash берутся из глобальных настроек .env</p>
+                <div class="btn-row">
+                  <button class="action-btn" id="btn-save-account">💾 Добавить</button>
+                  <button class="action-btn" id="btn-cancel-account" style="background:var(--bg-hover)">Отмена</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB: Honeypot -->
+          <div class="settings-tab-content" data-tab="honeypot">
+            <div class="settings-section">
+              <h3>🪤 Шаблоны ловушек</h3>
+              <p class="settings-hint">Выберите шаблон сообщения-приманки. Используется через бот для восстановления доступа к аккаунту.</p>
+              <div id="honeypot-templates"></div>
+            </div>
+            <!-- Honeypot preview modal -->
+            <div id="honeypot-preview" class="hidden">
+              <div class="settings-section">
+                <h3 id="honeypot-preview-title"></h3>
+                <div id="honeypot-preview-body" class="honeypot-preview-msg"></div>
+                <button class="action-btn" id="btn-close-honeypot-preview" style="margin-top:12px">Закрыть</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB: Sessions -->
+          <div class="settings-tab-content" data-tab="sessions">
+            <div class="settings-section">
+              <h3>📱 Активные сессии</h3>
               <div id="s-sessions"></div>
             </div>
           </div>
-          <div class="settings-section">
-            <h3 class="collapsible" data-target="s-privacy-wrap">🔒 Приватность</h3>
-            <div id="s-privacy-wrap">
+
+          <!-- TAB: Privacy -->
+          <div class="settings-tab-content" data-tab="privacy">
+            <div class="settings-section">
+              <h3>🔒 Приватность</h3>
               <div id="s-privacy"></div>
               <button class="action-btn" id="btn-lockdown">🔒 Максимальная приватность</button>
             </div>
           </div>
-          <div class="settings-section">
-            <h3 class="collapsible collapsed" data-target="s-gifts-wrap">🎁 Подарки</h3>
-            <div id="s-gifts-wrap" class="collapsed-content">
-              <div id="s-gifts"></div>
+
+          <!-- TAB: Data -->
+          <div class="settings-tab-content" data-tab="data">
+            <div class="settings-section">
+              <h3 class="collapsible" data-target="s-gifts-wrap">🎁 Подарки</h3>
+              <div id="s-gifts-wrap">
+                <div id="s-gifts"></div>
+              </div>
             </div>
-          </div>
-          <div class="settings-section">
-            <h3 class="collapsible collapsed" data-target="s-activity-wrap">📊 Активность</h3>
-            <div id="s-activity-wrap" class="collapsed-content">
-              <div id="s-activity"></div>
-              <div class="btn-row">
-                <button class="action-btn" id="btn-activity-start">▶ Мониторинг</button>
-                <button class="action-btn" id="btn-activity-stop">⏹ Стоп</button>
+            <div class="settings-section">
+              <h3 class="collapsible" data-target="s-activity-wrap">📊 Активность</h3>
+              <div id="s-activity-wrap">
+                <div id="s-activity"></div>
+                <div class="btn-row">
+                  <button class="action-btn" id="btn-activity-start">▶ Мониторинг</button>
+                  <button class="action-btn" id="btn-activity-stop">⏹ Стоп</button>
+                </div>
+              </div>
+            </div>
+            <div class="settings-section">
+              <h3 class="collapsible collapsed" data-target="s-drafts-wrap">📝 Черновики</h3>
+              <div id="s-drafts-wrap" class="collapsed-content">
+                <div id="s-drafts"></div>
+              </div>
+            </div>
+            <div class="settings-section">
+              <h3 class="collapsible collapsed" data-target="s-blocked-wrap">🚫 Заблокированные</h3>
+              <div id="s-blocked-wrap" class="collapsed-content">
+                <div id="s-blocked"></div>
+              </div>
+            </div>
+            <div class="settings-section">
+              <h3 class="collapsible collapsed" data-target="s-scheduled-wrap">⏰ Запланированные</h3>
+              <div id="s-scheduled-wrap" class="collapsed-content">
+                <div id="s-scheduled"></div>
               </div>
             </div>
           </div>
-          <div class="settings-section">
-            <h3 class="collapsible collapsed" data-target="s-drafts-wrap">📝 Черновики</h3>
-            <div id="s-drafts-wrap" class="collapsed-content">
-              <div id="s-drafts"></div>
+
+          <!-- TAB: AI Analysis -->
+          <div class="settings-tab-content" data-tab="ai">
+            <div class="settings-section">
+              <h3>🧠 AI Анализ чатов</h3>
+              <p class="settings-hint">Быстрый анализ последних сообщений через OpenRouter AI для нахождения важных чатов. Требуется API-ключ (настройте в Конфигурация > AI).</p>
+              <div id="ai-controls">
+                <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
+                  <label style="font-size:13px;color:var(--text-secondary);white-space:nowrap">Топ чатов:</label>
+                  <input type="number" id="ai-top-n" value="20" min="5" max="50" style="width:60px;background:var(--bg-primary);border:1px solid var(--glass-border);border-radius:6px;padding:6px 8px;color:var(--text-primary);font-size:13px">
+                  <button class="action-btn" id="btn-ai-analyze" style="margin-top:0;flex:1">🧠 Запустить анализ</button>
+                </div>
+              </div>
+              <div id="ai-status" class="hidden" style="margin-bottom:12px;font-size:13px;color:var(--text-link)"></div>
+              <div id="ai-results"></div>
+            </div>
+            <div id="ai-last-result" class="hidden">
+              <div class="settings-section">
+                <h3>📊 Результат последнего анализа</h3>
+                <div id="ai-last-meta" style="font-size:12px;color:var(--text-secondary);margin-bottom:12px"></div>
+                <div id="ai-last-chats"></div>
+              </div>
             </div>
           </div>
-          <div class="settings-section">
-            <h3 class="collapsible collapsed" data-target="s-blocked-wrap">🚫 Заблокированные</h3>
-            <div id="s-blocked-wrap" class="collapsed-content">
-              <div id="s-blocked"></div>
+
+          <!-- TAB: Emergency -->
+          <div class="settings-tab-content" data-tab="emergency">
+            <div class="settings-section danger">
+              <h3>🚨 Экстренная очистка</h3>
+              <p class="settings-hint" style="color:var(--danger)">Внимание! Эти действия НЕОБРАТИМЫ. Все данные будут уничтожены.</p>
+              <button class="action-btn danger-btn" id="btn-wipe" style="width:100%;margin-top:12px">🚨 ВЫПОЛНИТЬ ОЧИСТКУ</button>
             </div>
-          </div>
-          <div class="settings-section">
-            <h3 class="collapsible collapsed" data-target="s-scheduled-wrap">⏰ Запланированные</h3>
-            <div id="s-scheduled-wrap" class="collapsed-content">
-              <div id="s-scheduled"></div>
-            </div>
-          </div>
-          <div class="settings-section danger">
-            <h3>🚨 Экстренная очистка</h3>
-            <button class="action-btn danger-btn" id="btn-wipe">🚨 ВЫПОЛНИТЬ ОЧИСТКУ</button>
           </div>
         </div>
+        <button id="btn-settings-top" title="Наверх">↑</button>
       </div>
     </div>
 
@@ -185,8 +381,26 @@
   <!-- Context menu -->
   <div id="context-menu" class="hidden">
     <div class="ctx-item" data-action="reply">↩ Ответить</div>
+    <div class="ctx-item" data-action="copy">📋 Копировать</div>
+    <div class="ctx-item" data-action="select">☑ Выбрать</div>
     <div class="ctx-item" data-action="delete">🗑 Удалить</div>
   </div>
+
+  <!-- Keyboard shortcuts overlay -->
+  <div id="shortcuts-overlay" class="hidden">
+    <div id="shortcuts-dialog">
+      <h3>⌨ Горячие клавиши</h3>
+      <div class="shortcut-row"><span>Поиск чатов</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>K</kbd></div></div>
+      <div class="shortcut-row"><span>Закрыть диалог</span><div class="shortcut-keys"><kbd>Esc</kbd></div></div>
+      <div class="shortcut-row"><span>Настройки</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>,</kbd></div></div>
+      <div class="shortcut-row"><span>Полный экран</span><div class="shortcut-keys"><kbd>F11</kbd></div></div>
+      <div class="shortcut-row"><span>Предыдущий чат</span><div class="shortcut-keys"><kbd>Alt</kbd><kbd>↑</kbd></div></div>
+      <div class="shortcut-row"><span>Следующий чат</span><div class="shortcut-keys"><kbd>Alt</kbd><kbd>↓</kbd></div></div>
+      <div class="shortcut-row"><span>Горячие клавиши</span><div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>/</kbd></div></div>
+    </div>
+  </div>
+
+  <button id="btn-fullscreen" title="Полный экран (F11)">⛶</button>
 
   <script src="/app.js"></script>
 </body>

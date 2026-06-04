@@ -33,7 +33,7 @@ export function createClient(): TelegramClient {
     systemLangCode: config.systemLangCode,
     connectionRetries: 5,
     retryDelay: 1000,
-    autoReconnect: true as boolean,
+    autoReconnect: true,
   });
 
   client.setParseMode("html");

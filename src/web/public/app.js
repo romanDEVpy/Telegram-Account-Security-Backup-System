@@ -1,3 +1,68 @@
+// ==================== Particle Background ====================
+(function initParticles() {
+  const canvas = document.getElementById("particle-canvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  let w, h, particles;
+
+  function resize() {
+    w = canvas.width = window.innerWidth;
+    h = canvas.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener("resize", resize);
+
+  function createParticles() {
+    const count = Math.floor((w * h) / 18000);
+    particles = [];
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        r: Math.random() * 1.5 + 0.5,
+        dx: (Math.random() - 0.5) * 0.3,
+        dy: (Math.random() - 0.5) * 0.3,
+        o: Math.random() * 0.5 + 0.1,
+      });
+    }
+  }
+  createParticles();
+
+  function draw() {
+    ctx.clearRect(0, 0, w, h);
+    for (const p of particles) {
+      p.x += p.dx;
+      p.y += p.dy;
+      if (p.x < 0) p.x = w;
+      if (p.x > w) p.x = 0;
+      if (p.y < 0) p.y = h;
+      if (p.y > h) p.y = 0;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(106, 178, 242, ${p.o})`;
+      ctx.fill();
+    }
+    // Draw connections
+    for (let i = 0; i < particles.length; i++) {
+      for (let j = i + 1; j < particles.length; j++) {
+        const dx = particles[i].x - particles[j].x;
+        const dy = particles[i].y - particles[j].y;
+        const dist = dx * dx + dy * dy;
+        if (dist < 12000) {
+          ctx.beginPath();
+          ctx.moveTo(particles[i].x, particles[i].y);
+          ctx.lineTo(particles[j].x, particles[j].y);
+          ctx.strokeStyle = `rgba(82, 136, 193, ${0.08 * (1 - dist / 12000)})`;
+          ctx.lineWidth = 0.5;
+          ctx.stroke();
+        }
+      }
+    }
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
 // ==================== State ====================
 let currentChatId = null;
 let currentChatTitle = "";
@@ -24,9 +89,13 @@ async function api(method, path, body) {
 function toast(msg, ms = 3000) {
   const el = $("#toast");
   el.textContent = msg;
-  el.classList.remove("hidden");
+  el.classList.remove("hidden", "toast-out");
   clearTimeout(el._t);
-  el._t = setTimeout(() => el.classList.add("hidden"), ms);
+  clearTimeout(el._t2);
+  el._t = setTimeout(() => {
+    el.classList.add("toast-out");
+    el._t2 = setTimeout(() => el.classList.add("hidden"), 300);
+  }, ms);
 }
 
 function confirm(text) {
@@ -143,7 +212,10 @@ function renderDialogs(list) {
     const time = d.lastMessage ? formatTime(d.lastMessage.date) : "";
 
     item.innerHTML = `
-      <div class="chat-avatar" style="background:${avatarColor(d.id)}">${initials(d.title)}</div>
+      <div class="chat-avatar-wrap">
+        <div class="chat-avatar" style="background:${avatarColor(d.id)}">${initials(d.title)}</div>
+        ${d.isUser && d.online ? '<div class="avatar-online-dot"></div>' : ''}
+      </div>
       <div class="chat-info">
         <div class="chat-info-top">
           <div class="chat-name">${icon} ${esc(d.title)}</div>
@@ -155,6 +227,7 @@ function renderDialogs(list) {
         </div>
       </div>
     `;
+    item.style.animationDelay = `${list.indexOf(d) * 30}ms`;
     item.onclick = () => openChat(d.id, d.title, d);
     el.appendChild(item);
   }
@@ -228,6 +301,21 @@ async function loadMessages(chatId, append = false) {
   }
 }
 
+function formatMessageText(text) {
+  let s = esc(text);
+  // Code blocks: ```...```
+  s = s.replace(/```([\s\S]*?)```/g, '<pre>$1</pre>');
+  // Inline code: `...`
+  s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+  // Bold: **...**
+  s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  // Italic: __...__
+  s = s.replace(/__(.+?)__/g, '<em>$1</em>');
+  // URLs
+  s = s.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+  return s;
+}
+
 function renderMessages(messages, append) {
   const el = $("#messages-list");
   if (!append) el.innerHTML = "";
@@ -236,7 +324,20 @@ function renderMessages(messages, append) {
   const sorted = [...messages].reverse();
 
   const fragment = document.createDocumentFragment();
+  let lastDateStr = null;
+
   for (const m of sorted) {
+    // Date separator
+    const msgDate = new Date(m.date * 1000);
+    const dateStr = msgDate.toLocaleDateString("ru", { day: "numeric", month: "long", year: "numeric" });
+    if (dateStr !== lastDateStr) {
+      lastDateStr = dateStr;
+      const sep = document.createElement("div");
+      sep.className = "date-separator";
+      sep.innerHTML = `<span>${dateStr}</span>`;
+      fragment.appendChild(sep);
+    }
+
     const div = document.createElement("div");
     div.className = "message " + (m.out ? "out" : "in");
     div.dataset.id = m.id;
@@ -269,12 +370,14 @@ function renderMessages(messages, append) {
     }
 
     if (m.text) {
-      inner += `<div class="text">${esc(m.text)}</div>`;
+      inner += `<div class="text">${formatMessageText(m.text)}</div>`;
     }
 
     inner += `<div class="meta"><span class="time">${formatFullTime(m.date)}</span></div>`;
 
     div.innerHTML = inner;
+
+    div.style.animationDelay = `${sorted.indexOf(m) * 25}ms`;
 
     // Context menu
     div.addEventListener("contextmenu", (e) => {
@@ -478,16 +581,21 @@ $("#settings-overlay").onclick = (e) => {
 };
 
 async function loadAllSettings() {
-  loadDiskInfo();
-  loadExportJobs();
-  loadStatus();
-  loadSessions();
-  loadPrivacy();
-  loadGifts();
-  loadActivity();
-  loadDrafts();
-  loadBlocked();
-  loadScheduled();
+  const activeTab = document.querySelector(".settings-tab.active");
+  if (activeTab) {
+    loadTabData(activeTab.dataset.tab);
+  } else {
+    loadDiskInfo();
+    loadExportJobs();
+    loadStatus();
+    loadSessions();
+    loadPrivacy();
+    loadGifts();
+    loadActivity();
+    loadDrafts();
+    loadBlocked();
+    loadScheduled();
+  }
 }
 
 async function loadStatus() {
@@ -928,6 +1036,908 @@ document.addEventListener("click", (e) => {
   }
 });
 
+// ==================== 1. Keyboard Shortcuts ====================
+document.addEventListener("keydown", (e) => {
+  // Ctrl+K — focus search
+  if (e.ctrlKey && e.key === "k") {
+    e.preventDefault();
+    $("#search-input").focus();
+    return;
+  }
+  // Ctrl+, — open settings
+  if (e.ctrlKey && e.key === ",") {
+    e.preventDefault();
+    $("#settings-overlay").classList.remove("hidden");
+    loadAllSettings();
+    return;
+  }
+  // Ctrl+/ — show shortcuts
+  if (e.ctrlKey && e.key === "/") {
+    e.preventDefault();
+    $("#shortcuts-overlay").classList.toggle("hidden");
+    return;
+  }
+  // F11 — fullscreen
+  if (e.key === "F11") {
+    e.preventDefault();
+    toggleFullscreen();
+    return;
+  }
+  // Escape — close overlays
+  if (e.key === "Escape") {
+    if (!$("#shortcuts-overlay").classList.contains("hidden")) {
+      $("#shortcuts-overlay").classList.add("hidden"); return;
+    }
+    if (!$("#emoji-picker").classList.contains("hidden")) {
+      $("#emoji-picker").classList.add("hidden"); return;
+    }
+    if (!$("#sort-dropdown").classList.contains("hidden")) {
+      $("#sort-dropdown").classList.add("hidden"); return;
+    }
+    if (multiSelectActive) {
+      exitMultiSelect(); return;
+    }
+    if (!$("#export-overlay").classList.contains("hidden")) {
+      $("#export-overlay").classList.add("hidden"); return;
+    }
+    if (!$("#settings-overlay").classList.contains("hidden")) {
+      $("#settings-overlay").classList.add("hidden"); return;
+    }
+    if ($("#chat-info-panel").classList.contains("open")) {
+      $("#chat-info-panel").classList.remove("open"); return;
+    }
+    return;
+  }
+  // Alt+Up/Down — navigate chats
+  if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+    e.preventDefault();
+    const items = [...$$(".chat-item")];
+    if (items.length === 0) return;
+    const activeIdx = items.findIndex((el) => el.classList.contains("active"));
+    let nextIdx;
+    if (e.key === "ArrowUp") nextIdx = activeIdx <= 0 ? items.length - 1 : activeIdx - 1;
+    else nextIdx = activeIdx >= items.length - 1 ? 0 : activeIdx + 1;
+    items[nextIdx].click();
+    items[nextIdx].scrollIntoView({ block: "nearest" });
+    return;
+  }
+});
+
+// Shortcuts overlay close on backdrop click
+$("#shortcuts-overlay").onclick = (e) => {
+  if (e.target === $("#shortcuts-overlay")) $("#shortcuts-overlay").classList.add("hidden");
+};
+
+// ==================== 2. Scroll-to-bottom FAB ====================
+const messagesContainer = $("#messages-container");
+const btnScrollBottom = $("#btn-scroll-bottom");
+
+messagesContainer.addEventListener("scroll", () => {
+  const { scrollTop, scrollHeight, clientHeight } = messagesContainer;
+  const fromBottom = scrollHeight - scrollTop - clientHeight;
+  btnScrollBottom.classList.toggle("visible", fromBottom > 200);
+});
+
+btnScrollBottom.onclick = () => {
+  messagesContainer.scrollTo({ top: messagesContainer.scrollHeight, behavior: "smooth" });
+};
+
+// ==================== 3. Copy to clipboard (context menu) ====================
+$$(".ctx-item").forEach((el) => {
+  const origHandler = el.onclick;
+  el.onclick = async () => {
+    const action = el.dataset.action;
+    if (!contextMsg) return;
+    if (action === "copy") {
+      try {
+        await navigator.clipboard.writeText(contextMsg.text || "");
+        toast("Скопировано");
+      } catch { toast("Ошибка копирования"); }
+      return;
+    }
+    if (action === "select") {
+      if (!multiSelectActive) enterMultiSelect();
+      const msgEl = $(`.message[data-id="${contextMsg.id}"]`);
+      if (msgEl) toggleMessageSelect(msgEl);
+      return;
+    }
+    if (origHandler) origHandler.call(el);
+  };
+});
+
+// ==================== 4. Drag-to-resize sidebar ====================
+const sidebar = $("#sidebar");
+const resizeHandle = $("#sidebar-resize");
+let isResizing = false;
+
+resizeHandle.addEventListener("mousedown", (e) => {
+  isResizing = true;
+  resizeHandle.classList.add("dragging");
+  document.body.style.cursor = "col-resize";
+  document.body.style.userSelect = "none";
+  e.preventDefault();
+});
+
+document.addEventListener("mousemove", (e) => {
+  if (!isResizing) return;
+  const newWidth = Math.max(240, Math.min(600, e.clientX));
+  sidebar.style.width = newWidth + "px";
+});
+
+document.addEventListener("mouseup", () => {
+  if (isResizing) {
+    isResizing = false;
+    resizeHandle.classList.remove("dragging");
+    document.body.style.cursor = "";
+    document.body.style.userSelect = "";
+  }
+});
+
+// ==================== 5. Chat info panel ====================
+let currentDialogInfo = null;
+
+// Store dialogInfo when opening chat
+const origOpenChat = openChat;
+openChat = async function(chatId, title, dialogInfo) {
+  currentDialogInfo = dialogInfo;
+  await origOpenChat(chatId, title, dialogInfo);
+};
+
+$("#btn-chat-info").onclick = () => {
+  const panel = $("#chat-info-panel");
+  panel.classList.toggle("open");
+  if (panel.classList.contains("open")) renderChatInfo();
+};
+
+$("#chat-header-info").onclick = () => {
+  const panel = $("#chat-info-panel");
+  panel.classList.toggle("open");
+  if (panel.classList.contains("open")) renderChatInfo();
+};
+
+$("#btn-close-info").onclick = () => {
+  $("#chat-info-panel").classList.remove("open");
+};
+
+function renderChatInfo() {
+  const el = $("#info-panel-content");
+  if (!currentChatId || !currentDialogInfo) {
+    el.innerHTML = '<div class="loading">Нет данных</div>';
+    return;
+  }
+  const d = currentDialogInfo;
+  const type = d.isUser ? "Личный чат" : d.isGroup ? "Группа" : "Канал";
+  let statusText = "";
+  if (d.isUser) {
+    statusText = d.online ? "в сети" : d.lastSeen ? "был(а) " + new Date(d.lastSeen).toLocaleString("ru") : "давно";
+  }
+
+  el.innerHTML = `
+    <div class="info-avatar" style="background:${avatarColor(d.id)}">${initials(d.title)}</div>
+    <div class="info-name">${esc(d.title)}</div>
+    <div class="info-status-line">${statusText || type}</div>
+    <div class="info-section">
+      <div class="info-section-title">Информация</div>
+      <div class="info-row"><span class="info-label">Тип</span><span class="info-value">${type}</span></div>
+      <div class="info-row"><span class="info-label">ID</span><span class="info-value">${d.id}</span></div>
+      ${d.unreadCount ? `<div class="info-row"><span class="info-label">Непрочитанных</span><span class="info-value">${d.unreadCount}</span></div>` : ""}
+    </div>
+    <div class="info-section">
+      <div class="info-section-title">Действия</div>
+      <button class="action-btn" onclick="document.getElementById('btn-export').click()" style="width:100%;margin-top:4px">📦 Экспорт</button>
+      <button class="action-btn" onclick="document.getElementById('btn-pinned').click()" style="width:100%;margin-top:4px">📌 Закреплённые</button>
+    </div>
+  `;
+}
+
+// ==================== 6. Multi-select messages ====================
+let multiSelectActive = false;
+let selectedMessageIds = new Set();
+
+$("#btn-multi-select").onclick = () => {
+  if (multiSelectActive) exitMultiSelect();
+  else enterMultiSelect();
+};
+
+function enterMultiSelect() {
+  multiSelectActive = true;
+  selectedMessageIds.clear();
+  $("#messages-list").classList.add("multi-select-active");
+  $("#multi-select-bar").classList.add("visible");
+  updateMultiSelectCount();
+
+  $$(".message").forEach((el) => {
+    el.classList.add("multi-select-mode");
+    el._msHandler = () => toggleMessageSelect(el);
+    el.addEventListener("click", el._msHandler);
+  });
+}
+
+function exitMultiSelect() {
+  multiSelectActive = false;
+  selectedMessageIds.clear();
+  $("#messages-list").classList.remove("multi-select-active");
+  $("#multi-select-bar").classList.remove("visible");
+
+  $$(".message").forEach((el) => {
+    el.classList.remove("multi-select-mode", "selected");
+    if (el._msHandler) {
+      el.removeEventListener("click", el._msHandler);
+      delete el._msHandler;
+    }
+  });
+}
+
+function toggleMessageSelect(el) {
+  const id = Number(el.dataset.id);
+  if (selectedMessageIds.has(id)) {
+    selectedMessageIds.delete(id);
+    el.classList.remove("selected");
+  } else {
+    selectedMessageIds.add(id);
+    el.classList.add("selected");
+  }
+  updateMultiSelectCount();
+}
+
+function updateMultiSelectCount() {
+  $("#multi-select-count").textContent = `${selectedMessageIds.size} выбрано`;
+}
+
+$("#btn-multi-cancel").onclick = exitMultiSelect;
+
+$("#btn-multi-delete").onclick = async () => {
+  if (selectedMessageIds.size === 0) return;
+  const ok = await confirm(`Удалить ${selectedMessageIds.size} сообщений?`);
+  if (!ok) return;
+  try {
+    await api("POST", `/messages/${currentChatId}/delete`, {
+      messageIds: [...selectedMessageIds],
+    });
+    toast(`Удалено ${selectedMessageIds.size} сообщений`);
+    exitMultiSelect();
+    await loadMessages(currentChatId);
+  } catch (e) {
+    toast("Ошибка: " + e.message);
+  }
+};
+
+// ==================== 7. Emoji picker ====================
+const EMOJI_DATA = {
+  smileys: ["😊","😂","🤣","😍","😘","😜","😎","🤗","🤔","😴","😱","😡","🥳","🤩","😇","🙃","😏","🥲","😤","🤯","🥺","😈","💀","🤡","👻","😺","🙈"],
+  gestures: ["👍","👎","👋","🤝","✌","🤞","🤟","👊","✊","👏","🙏","💪","🫶","🤙","👌","🖐","☝","👆","👇","👈","👉","🫡","🫣","🤷"],
+  hearts: ["❤","🧡","💛","💚","💙","💜","🖤","🤍","🤎","💔","❣","💕","💞","💓","💗","💖","💘","💝","💟","♥"],
+  animals: ["🐱","🐶","🐭","🐹","🐰","🦊","🐻","🐼","🐨","🐯","🦁","🐮","🐷","🐸","🐵","🐔","🐧","🐦","🦅","🦋","🐝","🐛","🦄","🐍"],
+  food: ["🍕","🍔","🍟","🌭","🍿","🧀","🥚","🍳","🥞","🧇","🥩","🍗","🍖","🌮","🍱","🍣","🍜","🍝","🍰","🍩","🍪","🎂","🍫","☕","🍺"],
+  objects: ["💡","🔑","🔒","📱","💻","⌨","🖥","📷","🎵","🎮","🏆","⚽","🎯","🚀","✈","🚗","🏠","💰","💎","⭐","🔥","💧","❄","⚡"],
+  symbols: ["✨","💫","⭕","❌","✅","❓","❗","💯","🔴","🟢","🔵","🟡","🟠","🟣","⬛","⬜","▶","⏸","⏹","🔁","🔄","➕","➖","➗"],
+};
+
+let currentEmojiCategory = "smileys";
+
+$("#btn-emoji").onclick = (e) => {
+  e.stopPropagation();
+  const picker = $("#emoji-picker");
+  picker.classList.toggle("hidden");
+  if (!picker.classList.contains("hidden")) renderEmojis(currentEmojiCategory);
+};
+
+function renderEmojis(category) {
+  currentEmojiCategory = category;
+  const grid = $("#emoji-grid");
+  const emojis = EMOJI_DATA[category] || [];
+  grid.innerHTML = emojis.map((e) => `<div class="emoji-item">${e}</div>`).join("");
+
+  // Update tabs
+  $$(".emoji-tab").forEach((t) => t.classList.toggle("active", t.dataset.category === category));
+
+  // Click handler for emojis
+  grid.querySelectorAll(".emoji-item").forEach((el) => {
+    el.onclick = () => {
+      const input = $("#message-input");
+      const start = input.selectionStart;
+      const end = input.selectionEnd;
+      const emoji = el.textContent;
+      input.value = input.value.substring(0, start) + emoji + input.value.substring(end);
+      input.selectionStart = input.selectionEnd = start + emoji.length;
+      input.focus();
+      updateCharCounter();
+    };
+  });
+}
+
+// Emoji tabs
+$$(".emoji-tab").forEach((tab) => {
+  tab.onclick = (e) => {
+    e.stopPropagation();
+    renderEmojis(tab.dataset.category);
+  };
+});
+
+// Emoji search
+$("#emoji-search-input").addEventListener("input", (e) => {
+  const q = e.target.value.toLowerCase();
+  if (!q) { renderEmojis(currentEmojiCategory); return; }
+  const all = Object.values(EMOJI_DATA).flat();
+  // Simple filter: show all if search is too short
+  const grid = $("#emoji-grid");
+  grid.innerHTML = all.map((e) => `<div class="emoji-item">${e}</div>`).join("");
+  grid.querySelectorAll(".emoji-item").forEach((el) => {
+    el.onclick = () => {
+      const input = $("#message-input");
+      input.value += el.textContent;
+      input.focus();
+      updateCharCounter();
+    };
+  });
+});
+
+// Close emoji picker on outside click
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#emoji-picker") && !e.target.closest("#btn-emoji")) {
+    $("#emoji-picker").classList.add("hidden");
+  }
+});
+
+// ==================== 8. Fullscreen toggle ====================
+function toggleFullscreen() {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen().catch(() => {});
+    $("#btn-fullscreen").textContent = "⛶";
+  } else {
+    document.exitFullscreen().catch(() => {});
+    $("#btn-fullscreen").textContent = "⛶";
+  }
+}
+$("#btn-fullscreen").onclick = toggleFullscreen;
+
+// ==================== 9. Sort chats ====================
+let currentSort = "date";
+
+$("#btn-sort").onclick = (e) => {
+  e.stopPropagation();
+  $("#sort-dropdown").classList.toggle("hidden");
+};
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#sort-dropdown") && !e.target.closest("#btn-sort")) {
+    $("#sort-dropdown").classList.add("hidden");
+  }
+});
+
+$$(".sort-option").forEach((opt) => {
+  opt.onclick = () => {
+    currentSort = opt.dataset.sort;
+    $$(".sort-option").forEach((o) => o.classList.toggle("active", o === opt));
+    $("#sort-dropdown").classList.add("hidden");
+    applySortAndRender();
+  };
+});
+
+function applySortAndRender() {
+  let sorted = [...dialogs];
+  if (currentSort === "name") {
+    sorted.sort((a, b) => a.title.localeCompare(b.title));
+  } else if (currentSort === "unread") {
+    sorted.sort((a, b) => (b.unreadCount || 0) - (a.unreadCount || 0));
+  }
+  // "date" is default server order
+  renderDialogs(currentFolderId === "all" ? sorted : sorted.filter((d) => {
+    const fId = Number(currentFolderId);
+    return folderDialogIds[fId] && new Set(folderDialogIds[fId]).has(d.id);
+  }));
+}
+
+// ==================== 10. Character counter ====================
+function updateCharCounter() {
+  const len = $("#message-input").value.length;
+  const counter = $("#char-counter");
+  if (len === 0) { counter.textContent = ""; return; }
+  counter.textContent = len;
+  counter.className = len > 4000 ? "danger" : len > 3500 ? "warn" : "";
+}
+
+$("#message-input").addEventListener("input", updateCharCounter);
+
+// ==================== 11. Back-to-top in settings ====================
+const settingsContent = $("#settings-content");
+const btnSettingsTop = $("#btn-settings-top");
+
+if (settingsContent && btnSettingsTop) {
+  settingsContent.addEventListener("scroll", () => {
+    btnSettingsTop.classList.toggle("visible", settingsContent.scrollTop > 200);
+  });
+  btnSettingsTop.onclick = () => {
+    settingsContent.scrollTo({ top: 0, behavior: "smooth" });
+  };
+}
+
+// ==================== Settings Tabs ====================
+document.querySelectorAll(".settings-tab").forEach((tab) => {
+  tab.onclick = () => {
+    document.querySelectorAll(".settings-tab").forEach(t => t.classList.remove("active"));
+    document.querySelectorAll(".settings-tab-content").forEach(c => c.classList.remove("active"));
+    tab.classList.add("active");
+    const content = document.querySelector(`.settings-tab-content[data-tab="${tab.dataset.tab}"]`);
+    if (content) content.classList.add("active");
+    // Load tab-specific data
+    loadTabData(tab.dataset.tab);
+  };
+});
+
+function loadTabData(tab) {
+  switch(tab) {
+    case "status": loadStatus(); loadDiskInfo(); loadExportJobs(); break;
+    case "config": loadConfig(); loadStealthPresets(); break;
+    case "accounts": loadAccountsList(); break;
+    case "honeypot": loadHoneypotTemplates(); break;
+    case "sessions": loadSessions(); break;
+    case "privacy": loadPrivacy(); break;
+    case "data": loadGifts(); loadActivity(); loadDrafts(); loadBlocked(); loadScheduled(); break;
+    case "ai": loadLastAiAnalysis(); break;
+  }
+}
+
+// ==================== Configuration (.env editor) ====================
+let configData = null;
+let currentConfigCategory = "all";
+
+async function loadConfig() {
+  try {
+    configData = await api("GET", "/settings");
+    renderConfigCategories();
+    renderConfigFields();
+  } catch(e) {
+    toast("Ошибка загрузки настроек: " + e.message);
+  }
+}
+
+function renderConfigCategories() {
+  const el = document.getElementById("config-categories");
+  if (!el || !configData) return;
+  let html = '<button class="config-cat-btn active" data-cat="all">Все</button>';
+  for (const cat of configData.categories) {
+    html += `<button class="config-cat-btn" data-cat="${cat.id}">${cat.icon} ${cat.label}</button>`;
+  }
+  el.innerHTML = html;
+  el.querySelectorAll(".config-cat-btn").forEach(btn => {
+    btn.onclick = () => {
+      currentConfigCategory = btn.dataset.cat;
+      el.querySelectorAll(".config-cat-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderConfigFields();
+    };
+  });
+}
+
+function renderConfigFields() {
+  const el = document.getElementById("config-fields");
+  if (!el || !configData) return;
+  const fields = currentConfigCategory === "all"
+    ? configData.settings
+    : configData.settings.filter(f => f.category === currentConfigCategory);
+
+  el.innerHTML = fields.map(f => {
+    const inputType = f.type === "password" ? "password" : f.type === "number" ? "number" : "text";
+    const isJson = f.type === "json";
+    return `
+      <div class="config-field" data-key="${f.key}">
+        <label>${f.label}${f.required ? '<span class="field-required">*</span>' : ''}</label>
+        <div class="field-desc">${f.description}</div>
+        ${isJson
+          ? `<textarea data-key="${f.key}">${esc(f.value)}</textarea>`
+          : `<input type="${inputType}" data-key="${f.key}" value="${esc(f.value)}" placeholder="${f.key}">`
+        }
+      </div>
+    `;
+  }).join("");
+}
+
+document.getElementById("btn-save-config")?.addEventListener("click", async () => {
+  const fields = document.querySelectorAll("#config-fields [data-key]");
+  const updates = {};
+  fields.forEach(el => {
+    if (el.tagName === "DIV") return; // Skip container divs
+    const key = el.dataset.key;
+    const val = el.value;
+    if (val && !val.startsWith("••")) {
+      updates[key] = val;
+    }
+  });
+
+  if (Object.keys(updates).length === 0) {
+    toast("Нет изменений для сохранения");
+    return;
+  }
+
+  try {
+    const result = await api("PUT", "/settings", { updates });
+    const statusEl = document.getElementById("config-save-status");
+    if (statusEl) {
+      statusEl.textContent = "✅ " + result.message;
+      statusEl.classList.remove("hidden");
+      setTimeout(() => statusEl.classList.add("hidden"), 5000);
+    }
+    toast("Настройки сохранены");
+  } catch(e) {
+    toast("Ошибка сохранения: " + e.message);
+  }
+});
+
+// ==================== Stealth Presets ====================
+async function loadStealthPresets() {
+  try {
+    const presets = await api("GET", "/settings/stealth-presets");
+    const el = document.getElementById("stealth-presets");
+    if (!el) return;
+
+    const icons = {
+      iphone: "📱", android: "🤖", desktop_win: "🖥️",
+      desktop_mac: "🍎", web: "🌐", bot: "🤖", linux: "🐧"
+    };
+
+    el.innerHTML = '<div class="stealth-preset-grid">' +
+      Object.entries(presets).map(([key, p]) => `
+        <div class="stealth-preset-card" data-preset="${key}">
+          <div class="preset-icon">${icons[key] || "📱"}</div>
+          <div class="preset-name">${p.sessionName}</div>
+          <div class="preset-detail">${p.deviceModel} / ${p.systemVersion}</div>
+        </div>
+      `).join("") + '</div>';
+
+    el.querySelectorAll(".stealth-preset-card").forEach(card => {
+      card.onclick = async () => {
+        const ok = await confirm(`Применить пресет "${card.querySelector(".preset-name").textContent}"?`);
+        if (!ok) return;
+        try {
+          await api("POST", `/settings/stealth-presets/${card.dataset.preset}`);
+          toast("Пресет применён. Перезапустите для активации.");
+          loadConfig();
+        } catch(e) {
+          toast("Ошибка: " + e.message);
+        }
+      };
+    });
+  } catch(e) {
+    // Stealth presets not critical
+  }
+}
+
+// ==================== Account Switcher ====================
+async function loadAccounts() {
+  try {
+    const accounts = await api("GET", "/accounts");
+    renderAccountSwitcher(accounts);
+    return accounts;
+  } catch {
+    return [];
+  }
+}
+
+function renderAccountSwitcher(accounts) {
+  const label = document.getElementById("active-account-label");
+  const dot = document.getElementById("active-account-dot");
+  const list = document.getElementById("account-list");
+  if (!label || !list) return;
+
+  const active = accounts.find(a => a.isActive);
+  if (active) {
+    label.textContent = active.label;
+    dot.className = "status-dot" + (active.connected ? "" : " offline");
+  }
+
+  list.innerHTML = accounts.map(a => `
+    <div class="account-item ${a.isActive ? "active" : ""}" data-id="${a.id}">
+      <span class="status-dot ${a.connected ? "" : "offline"}"></span>
+      <span>${esc(a.label)}</span>
+      <span class="acc-phone">${a.phone}</span>
+    </div>
+  `).join("");
+
+  list.querySelectorAll(".account-item").forEach(item => {
+    item.onclick = async () => {
+      try {
+        await api("POST", `/accounts/${item.dataset.id}/activate`);
+        document.getElementById("account-dropdown").classList.add("hidden");
+        document.getElementById("account-switcher").classList.remove("open");
+        toast("Аккаунт переключён");
+        loadAccounts();
+        // Reload dialogs for new account
+        loadDialogs();
+      } catch(e) {
+        toast("Ошибка: " + e.message);
+      }
+    };
+  });
+}
+
+document.getElementById("active-account")?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const dd = document.getElementById("account-dropdown");
+  const sw = document.getElementById("account-switcher");
+  dd.classList.toggle("hidden");
+  sw.classList.toggle("open");
+  if (!dd.classList.contains("hidden")) loadAccounts();
+});
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#account-switcher")) {
+    document.getElementById("account-dropdown")?.classList.add("hidden");
+    document.getElementById("account-switcher")?.classList.remove("open");
+  }
+});
+
+document.getElementById("btn-open-add-account")?.addEventListener("click", () => {
+  document.getElementById("account-dropdown").classList.add("hidden");
+  document.getElementById("account-switcher").classList.remove("open");
+  // Open settings on accounts tab
+  document.getElementById("settings-overlay").classList.remove("hidden");
+  document.querySelector('.settings-tab[data-tab="accounts"]')?.click();
+});
+
+// ==================== Accounts Management (in settings) ====================
+async function loadAccountsList() {
+  try {
+    const accounts = await api("GET", "/accounts");
+    const el = document.getElementById("accounts-list");
+    if (!el) return;
+
+    if (accounts.length === 0) {
+      el.innerHTML = '<div style="color:var(--text-secondary);font-size:13px;padding:8px 0">Нет аккаунтов</div>';
+      return;
+    }
+
+    const colors = ["#e17076","#7bc862","#e5ca77","#65aadd","#a695e7","#ee7aae"];
+
+    el.innerHTML = accounts.map((a, i) => `
+      <div class="account-card ${a.isActive ? "active-account" : ""}">
+        <div class="acc-avatar" style="background:${colors[i % colors.length]}">${(a.label || "?")[0].toUpperCase()}</div>
+        <div class="acc-info">
+          <div class="acc-name">${esc(a.label)}${a.isActive ? " (активный)" : ""}</div>
+          <div class="acc-detail">${a.phone} | ID: ${a.userId}</div>
+        </div>
+        <span class="acc-status ${a.connected ? "connected" : "disconnected"}">${a.connected ? "Online" : "Offline"}</span>
+        <div class="acc-actions">
+          ${!a.isActive ? `<button title="Активировать" data-action="activate" data-id="${a.id}">✓</button>` : ""}
+          ${!a.connected ? `<button title="Подключить" data-action="connect" data-id="${a.id}">⚡</button>` :
+            `<button title="Отключить" data-action="disconnect" data-id="${a.id}">⏹</button>`}
+          <button title="Удалить" data-action="remove" data-id="${a.id}">✕</button>
+        </div>
+      </div>
+    `).join("");
+
+    el.querySelectorAll(".acc-actions button").forEach(btn => {
+      btn.onclick = async () => {
+        const action = btn.dataset.action;
+        const id = btn.dataset.id;
+        try {
+          if (action === "activate") {
+            await api("POST", `/accounts/${id}/activate`);
+            toast("Аккаунт активирован");
+          } else if (action === "connect") {
+            await api("POST", `/accounts/${id}/connect`);
+            toast("Подключено");
+          } else if (action === "disconnect") {
+            await api("POST", `/accounts/${id}/disconnect`);
+            toast("Отключено");
+          } else if (action === "remove") {
+            const ok = await confirm("Удалить этот аккаунт?");
+            if (!ok) return;
+            await api("DELETE", `/accounts/${id}`);
+            toast("Аккаунт удалён");
+          }
+          loadAccountsList();
+          loadAccounts();
+        } catch(e) {
+          toast("Ошибка: " + e.message);
+        }
+      };
+    });
+  } catch(e) {
+    const el = document.getElementById("accounts-list");
+    if (el) el.textContent = "Ошибка: " + e.message;
+  }
+}
+
+// Add account form
+document.getElementById("btn-add-account")?.addEventListener("click", () => {
+  document.getElementById("add-account-form")?.classList.remove("hidden");
+});
+
+document.getElementById("btn-cancel-account")?.addEventListener("click", () => {
+  document.getElementById("add-account-form")?.classList.add("hidden");
+});
+
+document.getElementById("btn-save-account")?.addEventListener("click", async () => {
+  const phone = document.getElementById("acc-phone")?.value.trim();
+  const userId = document.getElementById("acc-user-id")?.value.trim();
+  const label = document.getElementById("acc-label")?.value.trim();
+  const deviceModel = document.getElementById("acc-device")?.value.trim();
+
+  if (!phone || !userId) {
+    toast("Заполните телефон и User ID");
+    return;
+  }
+
+  try {
+    await api("POST", "/accounts", { phone, userId, label, deviceModel });
+    toast("Аккаунт добавлен");
+    document.getElementById("add-account-form")?.classList.add("hidden");
+    // Clear form
+    ["acc-phone","acc-user-id","acc-label","acc-device"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    });
+    loadAccountsList();
+    loadAccounts();
+  } catch(e) {
+    toast("Ошибка: " + e.message);
+  }
+});
+
+// ==================== Honeypot Templates ====================
+async function loadHoneypotTemplates() {
+  try {
+    const templates = await api("GET", "/honeypot/templates");
+    const el = document.getElementById("honeypot-templates");
+    if (!el) return;
+
+    const icons = {
+      gift: "🎁", premium: "⭐", security: "🔒",
+      reward: "💫", contest: "🏆", wallet: "💎"
+    };
+
+    el.innerHTML = '<div class="honeypot-grid">' + templates.map(t => `
+      <div class="honeypot-card" data-id="${t.id}">
+        <div class="hp-icon">${icons[t.category] || "📋"}</div>
+        <div class="hp-info">
+          <div class="hp-name">${esc(t.name)}</div>
+          <div class="hp-desc">${esc(t.description)}</div>
+        </div>
+        <div class="hp-cat">${t.category}</div>
+      </div>
+    `).join("") + '</div>';
+
+    el.querySelectorAll(".honeypot-card").forEach(card => {
+      card.onclick = async () => {
+        try {
+          const preview = await api("GET", `/honeypot/templates/${card.dataset.id}/preview`);
+          const previewEl = document.getElementById("honeypot-preview");
+          const titleEl = document.getElementById("honeypot-preview-title");
+          const bodyEl = document.getElementById("honeypot-preview-body");
+          if (previewEl && titleEl && bodyEl) {
+            titleEl.textContent = "👁 " + preview.name;
+            // Convert markdown bold to HTML
+            let text = esc(preview.text)
+              .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+              .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
+            bodyEl.innerHTML = text + '\n\n<div style="margin-top:12px;padding:8px 16px;background:var(--gradient-accent);border-radius:8px;text-align:center;color:#fff;font-weight:500">' + esc(preview.buttonText) + '</div>';
+            previewEl.classList.remove("hidden");
+          }
+        } catch(e) {
+          toast("Ошибка: " + e.message);
+        }
+      };
+    });
+  } catch(e) {
+    const el = document.getElementById("honeypot-templates");
+    if (el) el.textContent = "Ошибка: " + e.message;
+  }
+}
+
+document.getElementById("btn-close-honeypot-preview")?.addEventListener("click", () => {
+  document.getElementById("honeypot-preview")?.classList.add("hidden");
+});
+
+// ==================== AI Chat Analyzer ====================
+let aiAnalyzing = false;
+
+document.getElementById("btn-ai-analyze")?.addEventListener("click", async () => {
+  if (aiAnalyzing) return;
+  aiAnalyzing = true;
+
+  const btn = document.getElementById("btn-ai-analyze");
+  const statusEl = document.getElementById("ai-status");
+  const resultsEl = document.getElementById("ai-results");
+  if (btn) btn.textContent = "⏳ Ана��изирую...";
+  if (btn) btn.disabled = true;
+  if (statusEl) {
+    statusEl.classList.remove("hidden");
+    statusEl.innerHTML = '<div class="ai-analyzing">Анализирую чаты через AI... ��то может занять 10-30 секунд</div>';
+  }
+  if (resultsEl) resultsEl.innerHTML = "";
+
+  try {
+    const topN = Number(document.getElementById("ai-top-n")?.value) || 20;
+    const result = await api("POST", "/analyze/quick", { topN });
+    renderAiResults(result);
+  } catch(e) {
+    if (statusEl) {
+      statusEl.innerHTML = `<div style="color:var(--danger)">${esc(e.message)}</div>`;
+    }
+  } finally {
+    aiAnalyzing = false;
+    if (btn) { btn.textContent = "🧠 Запустить анализ"; btn.disabled = false; }
+  }
+});
+
+function renderAiResults(result) {
+  const statusEl = document.getElementById("ai-status");
+  const resultsEl = document.getElementById("ai-results");
+  const lastEl = document.getElementById("ai-last-result");
+  const lastMetaEl = document.getElementById("ai-last-meta");
+  const lastChatsEl = document.getElementById("ai-last-chats");
+
+  if (statusEl) {
+    statusEl.classList.remove("hidden");
+    const secs = (result.durationMs / 1000).toFixed(1);
+    statusEl.innerHTML = `✅ Проанализировано <b>${result.totalAnalyzed}</b> чатов за <b>${secs}с</b> | Модель: <b>${esc(result.model)}</b>`;
+  }
+
+  if (resultsEl) {
+    resultsEl.innerHTML = result.chats.map((c, i) => {
+      const flagHtml = c.flags.map(f => `<span class="ai-tag flag-${f}">${f}</span>`).join("");
+      const topicHtml = c.topics.map(t => `<span class="ai-tag">${esc(t)}</span>`).join("");
+      return `
+        <div class="ai-chat-card" style="animation-delay:${i * 50}ms">
+          <div class="ai-score ${c.importance}">${c.score}</div>
+          <div class="ai-info">
+            <div class="ai-title">
+              ${esc(c.chatTitle)}
+              <span class="ai-importance ${c.importance}">${c.importance}</span>
+            </div>
+            <div class="ai-summary">${esc(c.summary)}</div>
+            <div class="ai-tags">${flagHtml}${topicHtml}</div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  // Also show in last result section
+  if (lastEl) lastEl.classList.remove("hidden");
+  if (lastMetaEl) {
+    lastMetaEl.innerHTML = `${new Date(result.timestamp).toLocaleString("ru")} | ${result.totalAnalyzed} чатов | ${result.model}`;
+  }
+  if (lastChatsEl) {
+    // Summary table
+    const critical = result.chats.filter(c => c.importance === "critical").length;
+    const high = result.chats.filter(c => c.importance === "high").length;
+    const medium = result.chats.filter(c => c.importance === "medium").length;
+    const low = result.chats.filter(c => c.importance === "low").length;
+    lastChatsEl.innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px">
+        <div style="text-align:center;padding:8px;border-radius:8px;background:rgba(224,84,84,0.1)">
+          <div style="font-size:20px;font-weight:700;color:#ff6b6b">${critical}</div>
+          <div style="font-size:11px;color:var(--text-secondary)">Critical</div>
+        </div>
+        <div style="text-align:center;padding:8px;border-radius:8px;background:rgba(240,180,41,0.1)">
+          <div style="font-size:20px;font-weight:700;color:#f0b429">${high}</div>
+          <div style="font-size:11px;color:var(--text-secondary)">High</div>
+        </div>
+        <div style="text-align:center;padding:8px;border-radius:8px;background:rgba(82,136,193,0.1)">
+          <div style="font-size:20px;font-weight:700;color:var(--text-link)">${medium}</div>
+          <div style="font-size:11px;color:var(--text-secondary)">Medium</div>
+        </div>
+        <div style="text-align:center;padding:8px;border-radius:8px;background:rgba(112,132,153,0.1)">
+          <div style="font-size:20px;font-weight:700;color:var(--text-secondary)">${low}</div>
+          <div style="font-size:11px;color:var(--text-secondary)">Low</div>
+        </div>
+      </div>
+    `;
+  }
+}
+
+async function loadLastAiAnalysis() {
+  try {
+    const result = await api("GET", "/analyze/last");
+    renderAiResults(result);
+  } catch {
+    // No previous analysis — that's fine
+  }
+}
+
 // ==================== Init ====================
 loadFolders();
 loadDialogs();
+loadAccounts();

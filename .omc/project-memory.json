@@ -1,0 +1,270 @@
+{
+  "version": "1.0.0",
+  "lastScanned": 1774878910486,
+  "projectRoot": "C:\\Users\\user\\Documents\\projects\\Telegram-Account-Security-Backup-System",
+  "techStack": {
+    "languages": [
+      {
+        "name": "JavaScript/TypeScript",
+        "version": null,
+        "confidence": "high",
+        "markers": [
+          "package.json"
+        ]
+      },
+      {
+        "name": "TypeScript",
+        "version": null,
+        "confidence": "high",
+        "markers": [
+          "tsconfig.json"
+        ]
+      }
+    ],
+    "frameworks": [
+      {
+        "name": "express",
+        "version": "4.22.1",
+        "category": "backend"
+      }
+    ],
+    "packageManager": "npm",
+    "runtime": null
+  },
+  "build": {
+    "buildCommand": "npm run build",
+    "testCommand": null,
+    "lintCommand": null,
+    "devCommand": "npm run dev",
+    "scripts": {
+      "build": "tsc && node -e \"const fs=require('fs');const p=require('path');function c(s,d){fs.mkdirSync(d,{recursive:true});for(const f of fs.readdirSync(s)){const sp=p.join(s,f),dp=p.join(d,f);fs.statSync(sp).isDirectory()?c(sp,dp):fs.copyFileSync(sp,dp)}}c('src/web/public','dist/web/public')\"",
+      "start": "node dist/index.js",
+      "dev": "ts-node src/index.ts"
+    }
+  },
+  "conventions": {
+    "namingStyle": "camelCase",
+    "importStyle": "ES modules",
+    "testPattern": null,
+    "fileOrganization": null
+  },
+  "structure": {
+    "isMonorepo": false,
+    "workspaces": [],
+    "mainDirectories": [
+      "src"
+    ],
+    "gitBranches": {
+      "defaultBranch": "claude/telegram-security-backup-IxJf8",
+      "branchingStrategy": null
+    }
+  },
+  "customNotes": [],
+  "directoryMap": {
+    "dist": {
+      "path": "dist",
+      "purpose": "Distribution/build output",
+      "fileCount": 4,
+      "lastAccessed": 1774878910442,
+      "keyFiles": [
+        "index.d.ts",
+        "index.d.ts.map",
+        "index.js",
+        "index.js.map"
+      ]
+    },
+    "exports": {
+      "path": "exports",
+      "purpose": null,
+      "fileCount": 1,
+      "lastAccessed": 1774878910443,
+      "keyFiles": [
+        "export_metadata.json"
+      ]
+    },
+    "logs": {
+      "path": "logs",
+      "purpose": null,
+      "fileCount": 1,
+      "lastAccessed": 1774878910452,
+      "keyFiles": [
+        "app.log"
+      ]
+    },
+    "src": {
+      "path": "src",
+      "purpose": "Source code",
+      "fileCount": 1,
+      "lastAccessed": 1774878910453,
+      "keyFiles": [
+        "index.ts"
+      ]
+    },
+    "Telegram Bot": {
+      "path": "Telegram Bot",
+      "purpose": null,
+      "fileCount": 791,
+      "lastAccessed": 1774878910456,
+      "keyFiles": [
+        "Telegram%20Bot%3A-1001000207476",
+        "Telegram%20Bot%3A-1001011280703",
+        "Telegram%20Bot%3A-1001134557254",
+        "Telegram%20Bot%3A-1001142968210",
+        "Telegram%20Bot%3A-1001152612480"
+      ]
+    }
+  },
+  "hotPaths": [
+    {
+      "path": "src\\web\\public\\app.js",
+      "accessCount": 14,
+      "lastAccessed": 1774881159971,
+      "type": "file"
+    },
+    {
+      "path": "src\\web\\public\\style.css",
+      "accessCount": 5,
+      "lastAccessed": 1774880884580,
+      "type": "file"
+    },
+    {
+      "path": "src\\web\\public\\index.html",
+      "accessCount": 5,
+      "lastAccessed": 1774880969720,
+      "type": "file"
+    },
+    {
+      "path": "src\\shared\\config.ts",
+      "accessCount": 3,
+      "lastAccessed": 1774888846568,
+      "type": "file"
+    },
+    {
+      "path": "src\\web\\server.ts",
+      "accessCount": 3,
+      "lastAccessed": 1774888994625,
+      "type": "file"
+    },
+    {
+      "path": "src\\web\\api.ts",
+      "accessCount": 3,
+      "lastAccessed": 1774889151143,
+      "type": "file"
+    },
+    {
+      "path": "src\\index.ts",
+      "accessCount": 3,
+      "lastAccessed": 1774889190458,
+      "type": "file"
+    },
+    {
+      "path": "src\\userbot\\client.ts",
+      "accessCount": 3,
+      "lastAccessed": 1774889271458,
+      "type": "file"
+    },
+    {
+      "path": "src\\userbot\\activity.ts",
+      "accessCount": 3,
+      "lastAccessed": 1774889304391,
+      "type": "file"
+    },
+    {
+      "path": "src\\shared\\logger.ts",
+      "accessCount": 2,
+      "lastAccessed": 1774888813326,
+      "type": "file"
+    },
+    {
+      "path": "src\\userbot\\exporter.ts",
+      "accessCount": 2,
+      "lastAccessed": 1774888949081,
+      "type": "file"
+    },
+    {
+      "path": "src\\userbot\\auth.ts",
+      "accessCount": 2,
+      "lastAccessed": 1774889218066,
+      "type": "file"
+    },
+    {
+      "path": "src\\userbot\\blocked.ts",
+      "accessCount": 2,
+      "lastAccessed": 1774889249719,
+      "type": "file"
+    },
+    {
+      "path": "src\\userbot\\scheduled.ts",
+      "accessCount": 2,
+      "lastAccessed": 1774889256487,
+      "type": "file"
+    },
+    {
+      "path": "src\\userbot\\stealth.ts",
+      "accessCount": 2,
+      "lastAccessed": 1774889327283,
+      "type": "file"
+    },
+    {
+      "path": "src",
+      "accessCount": 2,
+      "lastAccessed": 1774889461515,
+      "type": "directory"
+    },
+    {
+      "path": "README.md",
+      "accessCount": 1,
+      "lastAccessed": 1774879078626,
+      "type": "file"
+    },
+    {
+      "path": "package.json",
+      "accessCount": 1,
+      "lastAccessed": 1774879078863,
+      "type": "file"
+    },
+    {
+      "path": "src\\bot\\index.ts",
+      "accessCount": 1,
+      "lastAccessed": 1774879105188,
+      "type": "file"
+    },
+    {
+      "path": "wipe_config.json",
+      "accessCount": 1,
+      "lastAccessed": 1774879105651,
+      "type": "file"
+    },
+    {
+      "path": "src\\shared\\types.ts",
+      "accessCount": 1,
+      "lastAccessed": 1774888710844,
+      "type": "file"
+    },
+    {
+      "path": "src\\userbot\\contacts.ts",
+      "accessCount": 1,
+      "lastAccessed": 1774888717182,
+      "type": "file"
+    },
+    {
+      "path": "src\\userbot\\sessions.ts",
+      "accessCount": 1,
+      "lastAccessed": 1774888717629,
+      "type": "file"
+    },
+    {
+      "path": "src\\shared\\cache.ts",
+      "accessCount": 1,
+      "lastAccessed": 1774888779816,
+      "type": "file"
+    },
+    {
+      "path": "src\\bot\\handlers\\trap.ts",
+      "accessCount": 1,
+      "lastAccessed": 1774889477239,
+      "type": "file"
+    }
+  ],
+  "userDirectives": []
+}

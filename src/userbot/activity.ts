@@ -1,6 +1,7 @@
 import { Api } from "telegram";
 import { NewMessage } from "telegram/events";
 import fs from "fs";
+import fsp from "fs/promises";
 import path from "path";
 import { getClient } from "./client";
 import { logger } from "../shared/logger";
@@ -26,9 +27,19 @@ function loadLog(): void {
   }
 }
 
+let saveQueued = false;
 function saveLog(): void {
-  fs.mkdirSync(path.dirname(LOG_FILE), { recursive: true });
-  fs.writeFileSync(LOG_FILE, JSON.stringify(activityLog, null, 2));
+  if (saveQueued) return; // Debounce writes
+  saveQueued = true;
+  setTimeout(async () => {
+    saveQueued = false;
+    try {
+      await fsp.mkdir(path.dirname(LOG_FILE), { recursive: true });
+      await fsp.writeFile(LOG_FILE, JSON.stringify(activityLog, null, 2));
+    } catch (err: any) {
+      logger.warn("Activity", "Failed to save log", err.message);
+    }
+  }, 1000);
 }
 
 function addEvent(type: string, details: string): void {

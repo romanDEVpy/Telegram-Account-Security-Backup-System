@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(bash \"C:/Users/user/.claude/plugins/cache/omc/oh-my-claudecode/4.9.3/scripts/setup-progress.sh\" resume)",
+      "Bash(bash \"C:/Users/user/.claude/plugins/cache/omc/oh-my-claudecode/4.9.3/scripts/setup-claude-md.sh\" global)",
+      "Bash(node:*)",
+      "Bash(bash \"C:/Users/user/.claude/plugins/cache/omc/oh-my-claudecode/4.9.3/scripts/setup-progress.sh\" save 3 global)",
+      "Bash(npm install:*)"
+    ]
+  }
+}
