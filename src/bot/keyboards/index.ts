@@ -31,7 +31,7 @@ export function createMainMenu(): InlineKeyboard {
     .text("💾 Saved Messages", "menu:saved").text("👥 Groups", "menu:groups").row()
     .text("📝 Drafts", "menu:drafts").text("🚫 Blocked Users", "menu:blocked").row()
     .text("⏰ Scheduled Msgs", "menu:scheduled").text("📋 Status", "menu:status").row()
-    .text("🪤 Honeypot Trap", "menu:trap").row();
+    .text("📇 Contacts", "menu:contacts").text("🪤 Honeypot Trap", "menu:trap").row();
 }
 
 // ==================== Paginated List ====================

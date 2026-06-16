@@ -1,6 +1,7 @@
 import { Bot } from "grammy";
 import { isAuthorizedUser } from "../../shared/config";
 import { fetchGifts } from "../../userbot/gifts";
+import { fetchContactsDetailed, exportContacts } from "../../userbot/contacts";
 import { fetchDrafts, exportDrafts } from "../../userbot/drafts";
 import { fetchBlockedUsers, exportBlockedUsers } from "../../userbot/blocked";
 import { fetchScheduledMessages, exportScheduledMessages } from "../../userbot/scheduled";
@@ -38,6 +39,66 @@ export function registerMiscHandlers(bot: Bot): void {
       }
 
       await editMessageLong(ctx, text, { parse_mode: "Markdown" });
+    } catch (err: any) {
+      await ctx.editMessageText(`❌ Failed: ${err.message}`);
+    }
+  });
+
+  // ==================== Contacts ====================
+  bot.callbackQuery("menu:contacts", async (ctx) => {
+    const userId = ctx.from?.id;
+    if (!userId || !isAuthorizedUser(userId)) return;
+
+    await ctx.answerCallbackQuery();
+    await ctx.editMessageText("📇 Loading contacts...");
+
+    try {
+      // Quick view without per-contact full profiles (fast)
+      const contacts = await fetchContactsDetailed(false);
+      if (contacts.length === 0) {
+        await ctx.editMessageText("No contacts found on this account.");
+        return;
+      }
+
+      const mutual = contacts.filter((c) => c.isMutual).length;
+      const premium = contacts.filter((c) => c.isPremium).length;
+      const withPhone = contacts.filter((c) => c.phone).length;
+
+      let text = `📇 **Contacts** (${contacts.length})\n\n`;
+      text += `🤝 Mutual: ${mutual}\n`;
+      text += `⭐ Premium: ${premium}\n`;
+      text += `📞 With phone: ${withPhone}\n\n`;
+      for (const c of contacts.slice(0, 30)) {
+        const name = [c.firstName, c.lastName].filter(Boolean).join(" ") || "(no name)";
+        const handle = c.username ? ` @${c.username}` : "";
+        const phone = c.phone ? ` 📞${c.phone}` : "";
+        text += `• ${name}${handle}${phone}\n`;
+      }
+      if (contacts.length > 30) text += `\n…and ${contacts.length - 30} more. Export for the full list.`;
+
+      const kb = new InlineKeyboard()
+        .text("💾 Export All (JSON + CSV)", "contacts:export").row()
+        .text("🔙 Back to Menu", "menu:main").row();
+
+      await editMessageLong(ctx, text, { parse_mode: "Markdown", reply_markup: kb });
+    } catch (err: any) {
+      await ctx.editMessageText(`❌ Failed: ${err.message}`);
+    }
+  });
+
+  bot.callbackQuery("contacts:export", async (ctx) => {
+    const userId = ctx.from?.id;
+    if (!userId || !isAuthorizedUser(userId)) return;
+
+    await ctx.answerCallbackQuery("Exporting full profiles...");
+    await ctx.editMessageText("📇 Exporting contacts with full profiles (bio, birthday, common chats)... This may take a moment.");
+
+    try {
+      // Full profile export (bio, birthday, common chats, etc.)
+      const { json, csv, count } = await exportContacts(true);
+      await ctx.editMessageText(
+        `✅ Exported ${count} contacts.\n\nJSON: ${json}\nCSV: ${csv}`
+      );
     } catch (err: any) {
       await ctx.editMessageText(`❌ Failed: ${err.message}`);
     }

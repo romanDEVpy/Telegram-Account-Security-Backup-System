@@ -2,7 +2,7 @@ import { Router, Request, Response } from "express";
 import { Api } from "telegram";
 import { getClient, isClientConnected } from "../userbot/client";
 import { getAuthState } from "../userbot/auth";
-import { fetchContacts, fetchDialogs } from "../userbot/contacts";
+import { fetchContacts, fetchContactsDetailed, exportContacts, fetchDialogs } from "../userbot/contacts";
 import {
   exportChat, getLastExportedMessageId, startExportJob, getActiveExports,
   getExportJob, cancelExportJob, clearFinishedJobs, getDiskInfo,
@@ -497,6 +497,27 @@ export function createApiRouter(): Router {
     try {
       const contacts = await contactsCache.getOrFetch("all", () => fetchContacts());
       res.json(contacts);
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  // Detailed contacts (every extractable field). ?full=1 also pulls bio/birthday/common chats.
+  router.get("/contacts/detailed", async (req: Request, res: Response) => {
+    try {
+      const full = req.query.full === "1" || req.query.full === "true";
+      const cacheKey = full ? "detailed_full" : "detailed";
+      const contacts = await contactsCache.getOrFetch(cacheKey, () => fetchContactsDetailed(full));
+      res.json(contacts);
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  // Export all contacts to JSON + CSV on disk
+  router.post("/contacts/export", async (req: Request, res: Response) => {
+    try {
+      const full = req.body?.full !== false; // default: full profiles
+      const result = await exportContacts(full);
+      contactsCache.invalidate("detailed");
+      contactsCache.invalidate("detailed_full");
+      res.json(result);
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
 
