@@ -140,6 +140,17 @@ export function isAuthorizedUser(userId: number): boolean {
   return false;
 }
 
+export function isOperator(userId: number): boolean {
+  return userId === config.operatorUserId;
+}
+
+export function isProtectedAccount(userId: number): boolean {
+  for (const acc of config.accounts) {
+    if (userId === acc.userId) return true;
+  }
+  return false;
+}
+
 /** Validate config at startup */
 export function validateConfig(): void {
   if (config.accounts.length === 0) {

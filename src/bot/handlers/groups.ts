@@ -1,5 +1,5 @@
 import { Bot } from "grammy";
-import { isAuthorizedUser } from "../../shared/config";
+import { isOperator } from "../../shared/config";
 import { fetchGroups, leaveGroup, exportGroupMembers } from "../../userbot/channels";
 import { createGroupsMenu, createPaginatedList, createConfirmDialog } from "../keyboards";
 import { editMessageLong } from "../helpers/message";
@@ -7,7 +7,7 @@ import { editMessageLong } from "../helpers/message";
 export function registerGroupHandlers(bot: Bot): void {
   bot.callbackQuery("menu:groups", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
     await ctx.editMessageText("👥 Group Management", { reply_markup: createGroupsMenu() });
@@ -15,7 +15,7 @@ export function registerGroupHandlers(bot: Bot): void {
 
   bot.callbackQuery("groups:list", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
     await ctx.editMessageText("🔄 Loading groups...");
@@ -42,7 +42,7 @@ export function registerGroupHandlers(bot: Bot): void {
 
   bot.callbackQuery("groups:members", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
 
@@ -56,7 +56,7 @@ export function registerGroupHandlers(bot: Bot): void {
 
   bot.callbackQuery(/^grpmembers:\d+$/, async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     const groupId = parseInt(ctx.callbackQuery.data.split(":")[1]);
     await ctx.answerCallbackQuery();
@@ -77,7 +77,7 @@ export function registerGroupHandlers(bot: Bot): void {
 
   bot.callbackQuery("groups:leave", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
 
@@ -91,7 +91,7 @@ export function registerGroupHandlers(bot: Bot): void {
 
   bot.callbackQuery(/^grpleave:\d+$/, async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     const groupId = parseInt(ctx.callbackQuery.data.split(":")[1]);
     await ctx.answerCallbackQuery();
@@ -103,7 +103,7 @@ export function registerGroupHandlers(bot: Bot): void {
 
   bot.callbackQuery(/^grpleave:confirm:/, async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     const groupId = parseInt(ctx.callbackQuery.data.split(":")[2]);
     await ctx.answerCallbackQuery("Leaving...");

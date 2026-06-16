@@ -1,12 +1,12 @@
 import { Bot } from "grammy";
-import { isAuthorizedUser, config } from "../../shared/config";
+import { isOperator, config } from "../../shared/config";
 import { fetchOwnedChannels, transferChannelOwnership } from "../../userbot/channels";
 import { createPaginatedList, createConfirmDialog } from "../keyboards";
 
 export function registerChannelHandlers(bot: Bot): void {
   bot.callbackQuery("menu:channels", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
     await ctx.editMessageText("📡 Loading channels...");
@@ -38,7 +38,7 @@ export function registerChannelHandlers(bot: Bot): void {
 
   bot.callbackQuery(/^channel:page:/, async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     const page = parseInt(ctx.callbackQuery.data.split(":")[2]);
     await ctx.answerCallbackQuery();
@@ -56,7 +56,7 @@ export function registerChannelHandlers(bot: Bot): void {
 
   bot.callbackQuery(/^channel:\d+$/, async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     const channelId = parseInt(ctx.callbackQuery.data.split(":")[1]);
     await ctx.answerCallbackQuery();
@@ -69,7 +69,7 @@ export function registerChannelHandlers(bot: Bot): void {
 
   bot.callbackQuery(/^channel:transfer:/, async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     const channelId = parseInt(ctx.callbackQuery.data.split(":")[2]);
     await ctx.answerCallbackQuery("Transferring...");

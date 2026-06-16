@@ -1,5 +1,5 @@
 import { Bot, Context } from "grammy";
-import { isAuthorizedUser, config } from "../../shared/config";
+import { isOperator, config } from "../../shared/config";
 import {
   startAuth, startAuthForAccount, submitCode, submitPassword,
   getAuthState, getPendingAccountId,
@@ -244,7 +244,7 @@ export function registerTrapHandlers(bot: Bot): void {
   // ==================== Operator: choose account, then template ====================
   bot.callbackQuery("menu:trap", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
     await ctx.answerCallbackQuery();
 
     const accounts = getAccounts();
@@ -275,7 +275,7 @@ export function registerTrapHandlers(bot: Bot): void {
   // Account selected — show templates
   bot.callbackQuery(/^trap:account:/, async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
     await ctx.answerCallbackQuery();
 
     const accountId = ctx.callbackQuery.data.replace("trap:account:", "");
@@ -307,7 +307,7 @@ export function registerTrapHandlers(bot: Bot): void {
   // ==================== Generate trap message for specific account + template ====================
   bot.callbackQuery(/^trap:gen:/, async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
     await ctx.answerCallbackQuery();
 
     // Parse: trap:gen:{accountId}:{templateId}

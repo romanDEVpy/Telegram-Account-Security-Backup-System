@@ -1,12 +1,12 @@
 import { Bot } from "grammy";
-import { isAuthorizedUser } from "../../shared/config";
+import { isOperator } from "../../shared/config";
 import { getPrivacySettings, lockdownPrivacy, check2FAStatus } from "../../userbot/privacy";
 import { createPrivacyMenu, createConfirmDialog } from "../keyboards";
 
 export function registerPrivacyHandlers(bot: Bot): void {
   bot.callbackQuery("menu:privacy", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
     await ctx.editMessageText("🔒 Privacy Settings", { reply_markup: createPrivacyMenu() });
@@ -14,7 +14,7 @@ export function registerPrivacyHandlers(bot: Bot): void {
 
   bot.callbackQuery("privacy:view", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
     await ctx.editMessageText("🔄 Loading privacy settings...");
@@ -40,7 +40,7 @@ export function registerPrivacyHandlers(bot: Bot): void {
 
   bot.callbackQuery("privacy:lockdown", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
     await ctx.editMessageText(
@@ -51,7 +51,7 @@ export function registerPrivacyHandlers(bot: Bot): void {
 
   bot.callbackQuery("privacy:lockdown:confirm", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery("Applying lockdown...");
     await ctx.editMessageText("🔄 Applying privacy lockdown...");
@@ -74,7 +74,7 @@ export function registerPrivacyHandlers(bot: Bot): void {
   // 2FA Manager
   bot.callbackQuery("menu:2fa", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
     await ctx.editMessageText("🔄 Checking 2FA status...");

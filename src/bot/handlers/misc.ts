@@ -1,11 +1,11 @@
 import { Bot } from "grammy";
-import { isAuthorizedUser } from "../../shared/config";
+import { isOperator } from "../../shared/config";
 import { fetchGifts } from "../../userbot/gifts";
 import { fetchDrafts, exportDrafts } from "../../userbot/drafts";
 import { fetchBlockedUsers, exportBlockedUsers } from "../../userbot/blocked";
 import { fetchScheduledMessages, exportScheduledMessages } from "../../userbot/scheduled";
 import { getActivityLog, startActivityMonitor, stopActivityMonitor } from "../../userbot/activity";
-import { createMainMenu } from "../keyboards";
+import { createMainMenu, createProtectedAccountMenu } from "../keyboards";
 import { editMessageLong, sendMessageLong } from "../helpers/message";
 import { InlineKeyboard } from "grammy";
 
@@ -13,7 +13,7 @@ export function registerMiscHandlers(bot: Bot): void {
   // ==================== Gifts ====================
   bot.callbackQuery("menu:gifts", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
     await ctx.editMessageText("🎁 Loading gifts...");
@@ -46,7 +46,7 @@ export function registerMiscHandlers(bot: Bot): void {
   // ==================== Activity Log ====================
   bot.callbackQuery("menu:activity", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
 
@@ -61,7 +61,7 @@ export function registerMiscHandlers(bot: Bot): void {
 
   bot.callbackQuery("activity:view", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
 
@@ -81,7 +81,7 @@ export function registerMiscHandlers(bot: Bot): void {
 
   bot.callbackQuery("activity:start", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery("Starting monitor...");
     await startActivityMonitor();
@@ -90,7 +90,7 @@ export function registerMiscHandlers(bot: Bot): void {
 
   bot.callbackQuery("activity:stop", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
     stopActivityMonitor();
@@ -100,7 +100,7 @@ export function registerMiscHandlers(bot: Bot): void {
   // ==================== Drafts ====================
   bot.callbackQuery("menu:drafts", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
     await ctx.editMessageText("📝 Loading drafts...");
@@ -129,7 +129,7 @@ export function registerMiscHandlers(bot: Bot): void {
 
   bot.callbackQuery("drafts:export", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery("Exporting...");
     try {
@@ -143,7 +143,7 @@ export function registerMiscHandlers(bot: Bot): void {
   // ==================== Blocked Users ====================
   bot.callbackQuery("menu:blocked", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
     await ctx.editMessageText("🚫 Loading blocked users...");
@@ -172,7 +172,7 @@ export function registerMiscHandlers(bot: Bot): void {
 
   bot.callbackQuery("blocked:export", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery("Exporting...");
     try {
@@ -186,7 +186,7 @@ export function registerMiscHandlers(bot: Bot): void {
   // ==================== Scheduled Messages ====================
   bot.callbackQuery("menu:scheduled", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
     await ctx.editMessageText("⏰ Loading scheduled messages...");
@@ -216,7 +216,7 @@ export function registerMiscHandlers(bot: Bot): void {
 
   bot.callbackQuery("scheduled:export", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery("Exporting...");
     try {
@@ -230,7 +230,7 @@ export function registerMiscHandlers(bot: Bot): void {
   // ==================== Status Dashboard ====================
   bot.callbackQuery("menu:status", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
 
@@ -260,8 +260,16 @@ export function registerMiscHandlers(bot: Bot): void {
 
   // ==================== Back to Menu ====================
   bot.callbackQuery("menu:main", async (ctx) => {
+    const userId = ctx.from?.id;
     await ctx.answerCallbackQuery();
-    await ctx.editMessageText("Choose an action:", { reply_markup: createMainMenu() });
+    if (userId && isOperator(userId)) {
+      await ctx.editMessageText("Choose an action:", { reply_markup: createMainMenu() });
+    } else {
+      await ctx.editMessageText(
+        "🔐 **Защищённый аккаунт**\n\nВам доступно подключение аккаунта и сохранение сессии.",
+        { reply_markup: createProtectedAccountMenu(), parse_mode: "Markdown" }
+      );
+    }
   });
 
   // Catch-all for noop buttons

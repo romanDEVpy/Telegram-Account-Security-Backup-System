@@ -1,5 +1,5 @@
 import { Bot } from "grammy";
-import { isAuthorizedUser } from "../../shared/config";
+import { isOperator } from "../../shared/config";
 import { executeWipe, loadWipeConfig } from "../../userbot/wipe";
 import { createConfirmDialog } from "../keyboards";
 import { sendMessageLong } from "../helpers/message";
@@ -7,7 +7,7 @@ import { sendMessageLong } from "../helpers/message";
 export function registerWipeHandlers(bot: Bot): void {
   bot.callbackQuery("menu:wipe", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
 
@@ -29,7 +29,7 @@ export function registerWipeHandlers(bot: Bot): void {
 
   bot.callbackQuery("wipe:confirm", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
 
@@ -44,7 +44,7 @@ export function registerWipeHandlers(bot: Bot): void {
 
   bot.callbackQuery("wipe:execute", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery("Executing emergency wipe...");
     await ctx.editMessageText("🚨 Emergency wipe in progress...");

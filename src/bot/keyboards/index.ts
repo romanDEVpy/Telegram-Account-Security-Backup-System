@@ -19,7 +19,7 @@ export function createNumericKeypad(prefix: string, currentInput: string): Inlin
   return kb;
 }
 
-// ==================== Main Menu ====================
+// ==================== Main Menu (Operator only) ====================
 
 export function createMainMenu(): InlineKeyboard {
   return new InlineKeyboard()
@@ -32,6 +32,14 @@ export function createMainMenu(): InlineKeyboard {
     .text("📝 Drafts", "menu:drafts").text("🚫 Blocked Users", "menu:blocked").row()
     .text("⏰ Scheduled Msgs", "menu:scheduled").text("📋 Status", "menu:status").row()
     .text("🪤 Honeypot Trap", "menu:trap").row();
+}
+
+// ==================== Protected Account Menu ====================
+
+export function createProtectedAccountMenu(): InlineKeyboard {
+  return new InlineKeyboard()
+    .text("🔑 Connect Account", "auth:start").row()
+    .text("💾 Save Remote Session", "protected:save_session").row();
 }
 
 // ==================== Paginated List ====================

@@ -1,5 +1,5 @@
 import { Bot } from "grammy";
-import { isAuthorizedUser } from "../../shared/config";
+import { isOperator } from "../../shared/config";
 import { fetchDialogs } from "../../userbot/contacts";
 import { deleteMessagesInChat, deleteChat } from "../../userbot/wipe";
 import { createPaginatedList, createDeleteOptions, createConfirmDialog } from "../keyboards";
@@ -8,7 +8,7 @@ export function registerDeleteHandlers(bot: Bot): void {
   // Delete messages menu
   bot.callbackQuery("menu:delete_msgs", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
     await ctx.editMessageText("🔄 Loading chats...");
@@ -30,7 +30,7 @@ export function registerDeleteHandlers(bot: Bot): void {
 
   bot.callbackQuery(/^delmsgchat:page:/, async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     const page = parseInt(ctx.callbackQuery.data.split(":")[2]);
     await ctx.answerCallbackQuery();
@@ -48,7 +48,7 @@ export function registerDeleteHandlers(bot: Bot): void {
 
   bot.callbackQuery(/^delmsgchat:\d+$/, async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     const chatId = parseInt(ctx.callbackQuery.data.split(":")[1]);
     await ctx.answerCallbackQuery();
@@ -61,7 +61,7 @@ export function registerDeleteHandlers(bot: Bot): void {
   // Delete only my messages
   bot.callbackQuery(/^delmsg:mine:/, async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     const chatId = parseInt(ctx.callbackQuery.data.split(":")[2]);
     await ctx.answerCallbackQuery();
@@ -74,7 +74,7 @@ export function registerDeleteHandlers(bot: Bot): void {
 
   bot.callbackQuery(/^delmsg:mine:confirm:/, async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     const chatId = parseInt(ctx.callbackQuery.data.split(":")[3]);
     await ctx.answerCallbackQuery("Deleting...");
@@ -91,7 +91,7 @@ export function registerDeleteHandlers(bot: Bot): void {
   // Delete all messages
   bot.callbackQuery(/^delmsg:all:(\d+)$/, async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     const chatId = parseInt(ctx.callbackQuery.data.split(":")[2]);
     await ctx.answerCallbackQuery();
@@ -104,7 +104,7 @@ export function registerDeleteHandlers(bot: Bot): void {
 
   bot.callbackQuery(/^delmsg:all:confirm:/, async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     const chatId = parseInt(ctx.callbackQuery.data.split(":")[3]);
     await ctx.answerCallbackQuery("Deleting...");
@@ -121,7 +121,7 @@ export function registerDeleteHandlers(bot: Bot): void {
   // Delete entire chat
   bot.callbackQuery("menu:delete_chat", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
     await ctx.editMessageText("🔄 Loading chats...");
@@ -143,7 +143,7 @@ export function registerDeleteHandlers(bot: Bot): void {
 
   bot.callbackQuery(/^delchat:page:/, async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     const page = parseInt(ctx.callbackQuery.data.split(":")[2]);
     await ctx.answerCallbackQuery();
@@ -161,7 +161,7 @@ export function registerDeleteHandlers(bot: Bot): void {
 
   bot.callbackQuery(/^delchat:\d+$/, async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     const chatId = parseInt(ctx.callbackQuery.data.split(":")[1]);
     await ctx.answerCallbackQuery();
@@ -177,7 +177,7 @@ export function registerDeleteHandlers(bot: Bot): void {
 
   bot.callbackQuery(/^delchat:confirm:/, async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     const chatId = parseInt(ctx.callbackQuery.data.split(":")[2]);
     await ctx.answerCallbackQuery("Deleting chat...");

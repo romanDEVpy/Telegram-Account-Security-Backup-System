@@ -1,5 +1,5 @@
 import { Bot, Context } from "grammy";
-import { isAuthorizedUser, config } from "../../shared/config";
+import { isOperator, config } from "../../shared/config";
 import { fetchContacts, fetchDialogs } from "../../userbot/contacts";
 import { exportChat, getLastExportedMessageId } from "../../userbot/exporter";
 import { createPaginatedList, createConfirmDialog } from "../keyboards";
@@ -12,7 +12,7 @@ export function registerBackupHandlers(bot: Bot): void {
   // Show contact/dialog list for backup
   bot.callbackQuery("menu:backup", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
     await ctx.editMessageText("📦 Loading chats...");
@@ -42,7 +42,7 @@ export function registerBackupHandlers(bot: Bot): void {
   // Handle pagination for backup list
   bot.callbackQuery(/^backup:page:/, async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     const page = parseInt(ctx.callbackQuery.data.split(":")[2]);
     await ctx.answerCallbackQuery();
@@ -70,7 +70,7 @@ export function registerBackupHandlers(bot: Bot): void {
   // Handle chat selection for backup
   bot.callbackQuery(/^backup:\d+$/, async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     const chatId = parseInt(ctx.callbackQuery.data.split(":")[1]);
     await ctx.answerCallbackQuery();
@@ -89,7 +89,7 @@ export function registerBackupHandlers(bot: Bot): void {
   // Confirm and execute backup
   bot.callbackQuery(/^backup:confirm:/, async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     const chatId = parseInt(ctx.callbackQuery.data.split(":")[2]);
     await ctx.answerCallbackQuery("Starting backup...");
@@ -148,7 +148,7 @@ export function registerBackupHandlers(bot: Bot): void {
   // Saved Messages backup
   bot.callbackQuery("menu:saved", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery();
     await ctx.editMessageText(
@@ -159,7 +159,7 @@ export function registerBackupHandlers(bot: Bot): void {
 
   bot.callbackQuery("saved:confirm", async (ctx) => {
     const userId = ctx.from?.id;
-    if (!userId || !isAuthorizedUser(userId)) return;
+    if (!userId || !isOperator(userId)) return;
 
     await ctx.answerCallbackQuery("Starting...");
     await ctx.editMessageText("💾 Exporting Saved Messages...");
