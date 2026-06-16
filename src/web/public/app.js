@@ -1461,7 +1461,7 @@ function loadTabData(tab) {
     case "status": loadStatus(); loadDiskInfo(); loadExportJobs(); break;
     case "config": loadConfig(); loadStealthPresets(); break;
     case "accounts": loadAccountsList(); break;
-    case "honeypot": loadHoneypotTemplates(); break;
+    case "honeypot": loadHoneypotTemplates(); loadDeletedSaverStatus(); break;
     case "sessions": loadSessions(); break;
     case "privacy": loadPrivacy(); break;
     case "data": loadGifts(); loadActivity(); loadDrafts(); loadBlocked(); loadScheduled(); break;
@@ -1818,6 +1818,64 @@ async function loadHoneypotTemplates() {
 
 document.getElementById("btn-close-honeypot-preview")?.addEventListener("click", () => {
   document.getElementById("honeypot-preview")?.classList.add("hidden");
+});
+
+// ==================== Deleted Message Saver ====================
+async function loadDeletedSaverStatus() {
+  const statusEl = document.getElementById("deleted-saver-status");
+  const toggleBtn = document.getElementById("btn-deleted-saver-toggle");
+  const hintEl = document.getElementById("deleted-saver-group-hint");
+  if (!statusEl || !toggleBtn) return;
+
+  try {
+    const s = await api("GET", "/deleted-saver/status");
+    renderDeletedSaverStatus(s);
+  } catch(e) {
+    statusEl.textContent = "Ошибка: " + e.message;
+  }
+}
+
+function renderDeletedSaverStatus(s) {
+  const statusEl = document.getElementById("deleted-saver-status");
+  const toggleBtn = document.getElementById("btn-deleted-saver-toggle");
+  const hintEl = document.getElementById("deleted-saver-group-hint");
+  if (!statusEl || !toggleBtn) return;
+
+  if (s.enabled) {
+    statusEl.innerHTML =
+      `✅ <b>Активно</b> · Кешировано сообщений: <b>${s.cachedCount}</b>` +
+      (s.groupId ? ` · Группа создана` : "");
+    toggleBtn.textContent = "⏹ Выключить";
+    toggleBtn.className = "action-btn danger-btn";
+    if (hintEl) hintEl.textContent = s.groupId
+      ? "Архив находится в Telegram: «🔒 Удалённые сообщения»"
+      : "";
+  } else {
+    statusEl.innerHTML = `⏸ <b>Выключено</b>`;
+    toggleBtn.textContent = "▶ Включить";
+    toggleBtn.className = "action-btn";
+    if (hintEl) hintEl.textContent = "При включении будет автоматически создана приватная группа-архив";
+  }
+}
+
+document.getElementById("btn-deleted-saver-toggle")?.addEventListener("click", async () => {
+  const toggleBtn = document.getElementById("btn-deleted-saver-toggle");
+  if (!toggleBtn) return;
+
+  const wasEnabled = toggleBtn.textContent.includes("Выключить");
+  toggleBtn.disabled = true;
+  toggleBtn.textContent = "⏳ Подождите...";
+
+  try {
+    const s = await api("POST", wasEnabled ? "/deleted-saver/disable" : "/deleted-saver/enable");
+    renderDeletedSaverStatus(s);
+    toast(wasEnabled ? "Автосохранение выключено" : "Автосохранение включено");
+  } catch(e) {
+    toast("Ошибка: " + e.message);
+    loadDeletedSaverStatus();
+  } finally {
+    toggleBtn.disabled = false;
+  }
 });
 
 // ==================== AI Chat Analyzer ====================

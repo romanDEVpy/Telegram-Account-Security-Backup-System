@@ -23,6 +23,7 @@ import { config, getSettingsForUI, readEnvFile, writeEnvFile, SETTINGS_SCHEMA, S
 import { logger } from "../shared/logger";
 import { dialogsCache, sessionsCache, foldersCache, contactsCache, privacyCache, apiCache } from "../shared/cache";
 import { getHoneypotTemplates, getHoneypotTemplate } from "../bot/handlers/trap";
+import { getDeletedSaverStatus, enableDeletedSaver, disableDeletedSaver } from "../userbot/deleted-saver";
 import { analyzeChats, quickAnalyze, getLastAnalysis } from "../userbot/analyzer";
 import {
   getAccounts, getAccountState, getActiveAccountId, setActiveAccount,
@@ -798,6 +799,29 @@ export function createApiRouter(): Router {
       text: msg.text,
       buttonText: msg.buttonText,
     });
+  });
+
+  // ==================== DELETED MESSAGE SAVER ====================
+  router.get("/deleted-saver/status", (_req: Request, res: Response) => {
+    res.json(getDeletedSaverStatus());
+  });
+
+  router.post("/deleted-saver/enable", async (_req: Request, res: Response) => {
+    try {
+      await enableDeletedSaver();
+      res.json(getDeletedSaverStatus());
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  router.post("/deleted-saver/disable", async (_req: Request, res: Response) => {
+    try {
+      await disableDeletedSaver();
+      res.json(getDeletedSaverStatus());
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
   });
 
   // ==================== AI CHAT ANALYZER ====================

@@ -10,6 +10,7 @@ import {
   addAccount, connectAccount, checkAccountSession, setAccountAuthState,
   disconnectAll, reconnectAll, getAccounts,
 } from "./userbot/manager";
+import { initDeletedMessageSaver } from "./userbot/deleted-saver";
 
 let bot: ReturnType<typeof createBot> | null = null;
 let shuttingDown = false;
@@ -131,6 +132,9 @@ async function main(): Promise<void> {
 
       // Start connection heartbeat
       startHeartbeat();
+
+      // Restore deleted message saver if it was enabled
+      await initDeletedMessageSaver();
     } else {
       logger.info("Main", "No existing session found. Waiting for authentication via bot.");
     }
