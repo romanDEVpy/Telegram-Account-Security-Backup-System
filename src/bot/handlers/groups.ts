@@ -114,6 +114,9 @@ export function registerGroupHandlers(bot: Bot): void {
 
   // Handle pagination for group submenus
   bot.callbackQuery(/^grpmembers:page:/, async (ctx) => {
+    const userId = ctx.from?.id;
+    if (!userId || !isAuthorizedUser(userId)) return;
+
     await ctx.answerCallbackQuery();
     const page = parseInt(ctx.callbackQuery.data.split(":")[2]);
     const groups = await fetchGroups();
@@ -124,6 +127,9 @@ export function registerGroupHandlers(bot: Bot): void {
   });
 
   bot.callbackQuery(/^grpleave:page:/, async (ctx) => {
+    const userId = ctx.from?.id;
+    if (!userId || !isAuthorizedUser(userId)) return;
+
     await ctx.answerCallbackQuery();
     const page = parseInt(ctx.callbackQuery.data.split(":")[2]);
     const groups = await fetchGroups();

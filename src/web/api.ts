@@ -322,8 +322,9 @@ export function createApiRouter(): Router {
       if (!newPath || typeof newPath !== "string") {
         return res.status(400).json({ error: "path string is required" });
       }
-      const resolved = require("path").resolve(newPath);
-      if (resolved.includes("..")) {
+      // Reject traversal sequences in the raw input (path.resolve would
+      // normalize them away, making a post-resolve check useless).
+      if (newPath.includes("..")) {
         return res.status(400).json({ error: "Invalid path" });
       }
       setExportBasePath(newPath);
