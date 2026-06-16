@@ -1,5 +1,10 @@
+import * as fs from "fs";
+import * as path from "path";
 import { Bot } from "grammy";
+import { InlineKeyboard } from "grammy";
 import { isAuthorizedUser } from "../../shared/config";
+import { getAuthState } from "../../userbot/auth";
+import { isClientConnected } from "../../userbot/client";
 import { fetchGifts } from "../../userbot/gifts";
 import { fetchDrafts, exportDrafts } from "../../userbot/drafts";
 import { fetchBlockedUsers, exportBlockedUsers } from "../../userbot/blocked";
@@ -7,7 +12,6 @@ import { fetchScheduledMessages, exportScheduledMessages } from "../../userbot/s
 import { getActivityLog, startActivityMonitor, stopActivityMonitor } from "../../userbot/activity";
 import { createMainMenu } from "../keyboards";
 import { editMessageLong, sendMessageLong } from "../helpers/message";
-import { InlineKeyboard } from "grammy";
 
 export function registerMiscHandlers(bot: Bot): void {
   // ==================== Gifts ====================
@@ -233,11 +237,6 @@ export function registerMiscHandlers(bot: Bot): void {
     if (!userId || !isAuthorizedUser(userId)) return;
 
     await ctx.answerCallbackQuery();
-
-    const { getAuthState } = require("../../userbot/auth");
-    const { isClientConnected } = require("../../userbot/client");
-    const fs = require("fs");
-    const path = require("path");
 
     const authState = getAuthState();
     const connected = isClientConnected();

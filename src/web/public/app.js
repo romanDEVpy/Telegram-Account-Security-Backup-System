@@ -66,6 +66,7 @@
 // ==================== State ====================
 let currentChatId = null;
 let currentChatTitle = "";
+let currentDialogInfo = null;
 let dialogs = [];
 let oldestLoadedMsgId = 0;
 let replyToId = null;
@@ -250,6 +251,7 @@ $("#search-input").addEventListener("input", (e) => {
 async function openChat(chatId, title, dialogInfo) {
   currentChatId = chatId;
   currentChatTitle = title;
+  currentDialogInfo = dialogInfo ?? null;
   replyToId = null;
   oldestLoadedMsgId = 0;
 
@@ -1124,7 +1126,6 @@ btnScrollBottom.onclick = () => {
 
 // ==================== 3. Copy to clipboard (context menu) ====================
 $$(".ctx-item").forEach((el) => {
-  const origHandler = el.onclick;
   el.onclick = async () => {
     const action = el.dataset.action;
     if (!contextMsg) return;
@@ -1141,7 +1142,6 @@ $$(".ctx-item").forEach((el) => {
       if (msgEl) toggleMessageSelect(msgEl);
       return;
     }
-    if (origHandler) origHandler.call(el);
   };
 });
 
@@ -1174,15 +1174,6 @@ document.addEventListener("mouseup", () => {
 });
 
 // ==================== 5. Chat info panel ====================
-let currentDialogInfo = null;
-
-// Store dialogInfo when opening chat
-const origOpenChat = openChat;
-openChat = async function(chatId, title, dialogInfo) {
-  currentDialogInfo = dialogInfo;
-  await origOpenChat(chatId, title, dialogInfo);
-};
-
 $("#btn-chat-info").onclick = () => {
   const panel = $("#chat-info-panel");
   panel.classList.toggle("open");
@@ -1839,11 +1830,11 @@ document.getElementById("btn-ai-analyze")?.addEventListener("click", async () =>
   const btn = document.getElementById("btn-ai-analyze");
   const statusEl = document.getElementById("ai-status");
   const resultsEl = document.getElementById("ai-results");
-  if (btn) btn.textContent = "⏳ Ана��изирую...";
+  if (btn) btn.textContent = "⏳ Анализирую...";
   if (btn) btn.disabled = true;
   if (statusEl) {
     statusEl.classList.remove("hidden");
-    statusEl.innerHTML = '<div class="ai-analyzing">Анализирую чаты через AI... ��то может занять 10-30 секунд</div>';
+    statusEl.innerHTML = '<div class="ai-analyzing">Анализирую чаты через AI... Это может занять 10-30 секунд</div>';
   }
   if (resultsEl) resultsEl.innerHTML = "";
 
